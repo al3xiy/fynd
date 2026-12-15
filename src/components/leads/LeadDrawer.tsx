@@ -2,7 +2,13 @@
 
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { LeadDetailView } from "@/components/leads/LeadDetailView"
@@ -27,11 +33,12 @@ export function LeadDrawer({
   })
 
   return (
-    <Sheet open={Boolean(leadId)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full overflow-y-auto p-5 sm:max-w-xl sm:p-6">
-        <SheetHeader className="sr-only">
-          <SheetTitle>Lead detail</SheetTitle>
-        </SheetHeader>
+    <Dialog open={Boolean(leadId)} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)]! overflow-y-auto p-5 sm:max-w-4xl! sm:p-7">
+        <DialogHeader className="sr-only">
+          <DialogTitle>Lead detail</DialogTitle>
+          <DialogDescription>Individual lead details, contacts, findings and outreach drafts.</DialogDescription>
+        </DialogHeader>
         {isLoading && (
           <div className="space-y-4">
             <Skeleton className="h-4 w-24" />
@@ -69,7 +76,7 @@ export function LeadDrawer({
             }}
           />
         )}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }

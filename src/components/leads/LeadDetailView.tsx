@@ -147,7 +147,7 @@ export function LeadDetailView({
   const drafts = lead.drafts ?? []
   return (
     <div className="space-y-6">
-      <div>
+      <div className="pr-10">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <Badge variant="outline" className="border-hairline text-[10px] uppercase tracking-wider">
             {lead.type === "INTENT" ? "Buyer" : "Business"}
