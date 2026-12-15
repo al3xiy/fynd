@@ -54,7 +54,7 @@ export function AgentStatusPill() {
 
   return (
     <Link
-      href={`/runs/${data.run.id}`}
+      href={`/runs?run=${data.run.id}`}
       className="inline-flex items-center gap-1.5 rounded-full border border-brand/25 bg-brand/5 px-2.5 py-1 text-xs text-damson transition-colors hover:bg-brand/10"
     >
       <span className="relative flex size-1.5">

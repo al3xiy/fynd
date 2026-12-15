@@ -35,6 +35,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { RunReplayDialog } from "@/components/runs/RunReplayDialog"
 import { formatDateTime, formatDuration, nowMs } from "@/lib/time"
 import { formatRunDetails } from "@/lib/format-details"
 import type { RunCursor, RunParams, RunStats } from "@/db/schema"
@@ -67,10 +68,27 @@ function runDuration(run: RunListItem) {
   return `took ${formatDuration(Math.max(0, Math.floor((end - new Date(run.startedAt).getTime()) / 1000)))}`
 }
 
-export function RunsClient({ runs }: { runs: RunListItem[] }) {
+export function RunsClient({
+  runs,
+  initialRunId = null,
+  initialSpeed = "1x",
+}: {
+  runs: RunListItem[]
+  initialRunId?: string | null
+  initialSpeed?: "1x" | "2x" | "off"
+}) {
   const router = useRouter()
   const [deleteTarget, setDeleteTarget] = useState<RunListItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRunId)
+
+  function closeReplay() {
+    setSelectedRunId(null)
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("run")) {
+      router.replace("/runs", { scroll: false })
+    }
+    router.refresh()
+  }
 
   async function copyRun(run: RunListItem) {
     try {
@@ -129,13 +147,17 @@ export function RunsClient({ runs }: { runs: RunListItem[] }) {
                 <CardContent className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link href={`/runs/${run.id}`} className="font-medium text-ink hover:underline">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRunId(run.id)}
+                        className="font-medium text-ink hover:underline"
+                      >
                         {run.mode === "BOTH"
                           ? "Businesses + buyers"
                           : run.mode === "BUYERS"
                             ? "Buyer hunt"
                             : "Business hunt"}
-                      </Link>
+                      </button>
                       <Badge
                         variant="outline"
                         className={`text-[10px] uppercase tracking-wider ${STATUS_CLASS[run.status] ?? ""}`}
@@ -158,10 +180,13 @@ export function RunsClient({ runs }: { runs: RunListItem[] }) {
                       <span>{run.stats.pages} pages</span>
                       {run.stats.errors > 0 && <span className="text-error">{run.stats.errors} errors</span>}
                     </div>
-                    <Button variant="outline" size="xs" className="border-hairline" asChild>
-                      <Link href={`/runs/${run.id}`}>
-                        <EyeIcon strokeWidth={1.25} className="size-3.5" /> View
-                      </Link>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      className="border-hairline"
+                      onClick={() => setSelectedRunId(run.id)}
+                    >
+                      <EyeIcon strokeWidth={1.25} className="size-3.5" /> View
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -172,10 +197,8 @@ export function RunsClient({ runs }: { runs: RunListItem[] }) {
                       <DropdownMenuContent align="end" className="w-48">
                         <DropdownMenuLabel className="font-normal text-ink-3">Run actions</DropdownMenuLabel>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem asChild>
-                          <Link href={`/runs/${run.id}`}>
-                            <EyeIcon strokeWidth={1.25} /> Open run replay
-                          </Link>
+                        <DropdownMenuItem onSelect={() => setSelectedRunId(run.id)}>
+                          <EyeIcon strokeWidth={1.25} /> Open run replay
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => void copyRun(run)}>
                           <CopyIcon strokeWidth={1.25} /> Copy details
@@ -230,6 +253,13 @@ export function RunsClient({ runs }: { runs: RunListItem[] }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <RunReplayDialog
+        runId={selectedRunId}
+        initialSpeed={initialSpeed}
+        onClose={closeReplay}
+        onDeleted={closeReplay}
+      />
     </PageContainer>
   )
 }

@@ -83,3 +83,10 @@ Every entry records a choice made while building Fynd from `Blueprint.md`. Date 
 | Actions | Added shadcn AlertDialog confirmations. Leads table row action menu + lead detail view: view, copy details, download PDF/CSV, delete lead (API DELETE cascades contacts/drafts/history). Runs list is now client `RunsClient`: view, copy details, download log JSON, delete run (API DELETE; active runs must be cancelled; deleting run keeps leads/drafts, events/pages cascade). Run replay page also has copy details + delete. Copy helpers in `src/lib/format-details.ts`. | User asked for single view, delete and copy details actions for leads and runs. |
 | Testing | Added `src/lib/pdf.test.ts` for PDF generation and detail formatting; live smoke tested all new pages/exports/DELETE APIs with a temporary user then removed it; suite now 48 passing. | Ensures exports and actions work end to end. |
 
+### Centered detail modals
+
+| Topic | Decision | Rationale |
+|---|---|---|
+| Centered modals everywhere | Converted every detail view to a centered `Dialog` modal instead of side drawers or separate detail screens: lead modal on `/leads` (and `/leads/[id]` redirects to `/leads?lead=...`), run replay modal on `/runs` (backed by `/api/runs/[id]`, `/runs/[id]` redirects to `/runs?run=...`), and report detail modal on `/reports` (backed by `GET /api/reports/[id]`, `/reports/[id]` redirects to `/reports?report=...`). Deep links and query params auto-open the matching centered modal; closing clears the query param. | User asked for all individual-lead and detailed views to appear as modals in the middle of the screen. |
+| Link updates | Updated run/lead links in the status pill, metrics page and errors page to open the query-driven modals directly. Removed the now-unused `LeadDetailClient`. | Consistent modal behavior from every entry point. |
+

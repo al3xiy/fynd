@@ -537,7 +537,7 @@ export default async function ErrorsPage({
                           {issue.suggestion}
                         </p>
                         <Button asChild variant="ghost" size="xs" className="mt-1 -ml-1.5 text-damson">
-                          <Link href={`/runs/${issue.sampleRunId}`}>
+                          <Link href={`/runs?run=${issue.sampleRunId}`}>
                             Open example run <ArrowRightIcon strokeWidth={1.25} className="size-3" />
                           </Link>
                         </Button>
@@ -589,7 +589,7 @@ export default async function ErrorsPage({
                   {recentLeads.map((lead) => (
                     <TableRow key={lead.id}>
                       <TableCell>
-                        <Link href={`/leads/${lead.id}`} className="text-sm text-ink underline-offset-4 hover:underline">
+                        <Link href={`/leads?lead=${lead.id}`} className="text-sm text-ink underline-offset-4 hover:underline">
                           {lead.name}
                         </Link>
                       </TableCell>

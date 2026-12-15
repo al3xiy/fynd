@@ -176,7 +176,7 @@ export function LimitsClient() {
                         </span>
                       </div>
                       <Button variant="ghost" size="xs" asChild>
-                        <Link href={`/runs/${run.id}`}>
+                        <Link href={`/runs?run=${run.id}`}>
                           Replay <ArrowRightIcon strokeWidth={1.25} className="size-3" />
                         </Link>
                       </Button>

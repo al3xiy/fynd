@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import {
@@ -145,6 +145,7 @@ function ContactIcons({ lead }: { lead: LeadListDTO }) {
 }
 
 export function LeadsClient() {
+  const router = useRouter()
   const searchParams = useSearchParams()
   const queryClient = useQueryClient()
   const setQuickCaptureOpen = useUIStore((s) => s.setQuickCaptureOpen)
@@ -586,6 +587,7 @@ export function LeadsClient() {
         leadId={selectedLeadId}
         onClose={() => {
           setSelectedLeadId(null)
+          if (searchParams.get("lead")) router.replace("/leads", { scroll: false })
           void queryClient.invalidateQueries({ queryKey: ["leads"] })
         }}
       />

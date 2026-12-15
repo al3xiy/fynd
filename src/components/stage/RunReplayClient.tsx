@@ -34,10 +34,14 @@ export function RunReplayClient({
   run,
   events,
   initialSpeed,
+  embedded = false,
+  onDeleted,
 }: {
   run: StageRun
   events: StageEvent[]
   initialSpeed: "1x" | "2x" | "off"
+  embedded?: boolean
+  onDeleted?: () => void
 }) {
   const router = useRouter()
   const [speed, setSpeed] = useState<"1x" | "2x" | "off">(initialSpeed)
@@ -76,8 +80,12 @@ export function RunReplayClient({
       }
       toast.success("Run deleted. Saved leads are untouched.")
       setDeleteOpen(false)
-      router.push("/runs")
-      router.refresh()
+      if (onDeleted) {
+        onDeleted()
+      } else {
+        router.push("/runs")
+        router.refresh()
+      }
     } catch {
       toast.error("Network error while deleting the run.")
     } finally {
@@ -88,11 +96,11 @@ export function RunReplayClient({
   const active = run.status === "RUNNING" || run.status === "QUEUED"
 
   return (
-    <div className="w-full px-4 py-5 sm:px-6 lg:px-7">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
+    <div className={embedded ? "w-full" : "w-full px-4 py-5 sm:px-6 lg:px-7"}>
+      <div className={`${embedded ? "mb-4" : "mb-6"} flex flex-wrap items-end justify-between gap-4`}>
+        <div className={embedded ? "pr-10" : undefined}>
           <p className="font-label mb-2">Run replay</p>
-          <h1 className="font-serif text-3xl font-light tracking-tight sm:text-4xl">
+          <h1 className={`font-serif ${embedded ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl"} font-light tracking-tight`}>
             {run.mode === "BOTH" ? "Businesses + buyers" : run.mode === "BUYERS" ? "Buyer hunt" : "Business hunt"}
             {run.params.locations?.length ? ` · ${run.params.locations.join(", ")}` : ""}
           </h1>
@@ -139,9 +147,11 @@ export function RunReplayClient({
           >
             <Trash2Icon strokeWidth={1.25} className="size-3.5" /> Delete run
           </Button>
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/runs">All runs</Link>
-          </Button>
+          {!embedded && (
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/runs">All runs</Link>
+            </Button>
+          )}
         </div>
       </div>
 
