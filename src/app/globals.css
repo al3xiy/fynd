@@ -291,3 +291,58 @@
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Music equalizer bars */
+@keyframes fynd-eq {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.fynd-eq-bar {
+  transform-origin: bottom;
+  animation: fynd-eq 0.9s ease-in-out infinite;
+}
+
+/* Decorative dragonfly fly-through */
+@keyframes dragonfly-flight {
+  0% { transform: translate3d(-15vw, 62vh, 0) rotate(-9deg); opacity: 0; }
+  5% { opacity: 0.95; }
+  24% { transform: translate3d(24vw, 31vh, 0) rotate(6deg); }
+  48% { transform: translate3d(52vw, 57vh, 0) rotate(-5deg); }
+  72% { transform: translate3d(78vw, 24vh, 0) rotate(7deg); }
+  90% { opacity: 0.95; }
+  100% { transform: translate3d(116vw, 44vh, 0) rotate(-4deg); opacity: 0; }
+}
+.dragonfly-flight {
+  animation: dragonfly-flight 26s cubic-bezier(0.42, 0.05, 0.58, 0.95) infinite;
+  animation-delay: 1.8s;
+  will-change: transform, opacity;
+}
+@keyframes dragonfly-wing-left {
+  0%, 100% { transform: rotate(-8deg) scaleY(0.94); }
+  50% { transform: rotate(14deg) scaleY(1.06); }
+}
+@keyframes dragonfly-wing-right {
+  0%, 100% { transform: rotate(8deg) scaleY(0.94); }
+  50% { transform: rotate(-14deg) scaleY(1.06); }
+}
+.dragonfly-wing-left {
+  animation: dragonfly-wing-left 0.38s ease-in-out infinite;
+}
+.dragonfly-wing-right {
+  animation: dragonfly-wing-right 0.38s ease-in-out infinite;
+}
+
+[data-slot="slider-track"] {
+  background-color: #ece3cc;
+  height: 6px;
+  border-radius: 9999px;
+}
+[data-slot="slider-range"] {
+  background-color: #c9f24b;
+}
+[data-slot="slider-thumb"] {
+  background-color: #3a1230;
+  border: 1px solid #3a1230;
+  box-shadow: none;
+}

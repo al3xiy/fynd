@@ -77,3 +77,12 @@ Every entry records a choice made while building Fynd from `Blueprint.md`. Date 
 | Timer/error page verification | Verified production build, all pages 200, errors page 200 with grouped timeout/rate-limit issues, live timer visible, concurrent advance pokes no longer duplicate events/drafts, a targetLeads=3 run stopped discovery at 3 qualified leads, all 3 drafts generated, critic OK, finish; second identical run skipped 12 known candidates with 0 pages read. | End-to-end validation of the requested fixes. |
 | Tests | Added OSM/error/lease integration tests; `pnpm test` now **46 passing**; lint 0 errors, typecheck and production build pass. | Regression coverage for lease ownership and diagnostics. |
 
+## 2026-12-15 — Ambient music + Damson dragonfly
+
+| Topic | Decision | Rationale |
+|---|---|---|
+| Navbar music | Added a compact `MusicPlayer` in the top bar on every app page. Music is generated live in the browser with Web Audio API using a small synthesizer (three original ambient tracks: Vellum Drift, Damson Nocturne, Chartreuse Focus) instead of downloading/copyrighted audio files. Includes play/pause, prev/next, track picker, volume slider, auto-play toggle and localStorage persistence. | User asked for tunes on the navbar when the agent is working or someone is using the app. Procedural synthesis is free, offline-capable and license-safe. |
+| Music behavior | Auto-play is on by default: music starts on a user interaction (browser autoplay policy) and stays on while a run is active or the user has interacted in the last 2 minutes; it pauses after idle when no hunt is running. Clicking the navbar control toggles music off/on; all preferences persist locally. | Matches "when the agent is working, or someone is using the app" while respecting browser autoplay restrictions and not playing forever in an idle tab. |
+| Dragonfly | Added `DragonflyOverlay` mounted in `Providers`: an SVG dragonfly in Damson `#3a1230` with translucent wings, fluttering wings and a 26s fly-through path across the viewport every cycle. Fixed overlay, `pointer-events-none`, `aria-hidden`, hidden via `prefers-reduced-motion`. | User asked if a Damson dragonfly could cross the screen; keeps it non-interactive and accessible. |
+| Slider | Added the shadcn `slider` component via the shadcn CLI and overrode its colours to Damson/Vellum/Chartreuse. | Used for the music volume control while staying consistent with the shadcn-only component approach. |
+

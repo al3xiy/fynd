@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { AgentStatusPill } from "@/components/shell/AgentStatusPill"
+import { MusicPlayer } from "@/components/shell/MusicPlayer"
 import { CommandPalette } from "@/components/shell/CommandPalette"
 import { QuickCaptureDialog } from "@/components/shell/QuickCaptureDialog"
 import { useUIStore } from "@/lib/store/ui"
@@ -286,6 +287,7 @@ export function AppShell({
             )}
           </div>
           <div className="flex items-center gap-2.5">
+            <MusicPlayer />
             <AgentStatusPill />
             <Button
               variant="outline"

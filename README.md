@@ -23,6 +23,8 @@ See [`DECISIONS.md`](./DECISIONS.md) for every build-time decision and trade-off
 - **Lead memory & dedupe** — every discovered business/post is logged in `lead_discovery_log` and checked before scraping/searching again alongside saved leads (website domain, name+location, post URL). Repeated hunts skip known results with a visible `Already saved…` event.
 - **Errors & agent health** (`/errors`) — dedicated page grouping recurring errors/warnings into plain-language issues with counts, affected runs, examples, suggested fixes, stopping-rule status and lead memory.
 - **Run timer** — visible live elapsed time on the Agent Stage and replay, plus duration stored/displayed for every run in Runs and Metrics.
+- **Ambient soundtrack** — a compact navbar music player generates three original ambient tunes live with the Web Audio API (no audio downloads). It auto-plays while a hunt is running or while you are active, pauses after 2 minutes idle, and includes play/pause, prev/next, track picker, volume and auto-play controls with saved preferences.
+- **Dragonfly** — a subtle Damson-coloured dragonfly glides across the screen every ~26 seconds (pointer-events-none, hidden for `prefers-reduced-motion`).
 - **Design** — Damson (`#3a1230`) and Vellum (`#f5efdb`) as the main palette with Chartreuse (`#c9f24b`) for primary actions and active-state highlights; full-width content areas and a bold split Damson/Vellum sign-in screen.
 - **Privacy** — hard-coded blocked hosts, robots.txt, public pages only, no logged-in scraping, every contact has `source_url`, user/global suppression list, public `/remove` page, retention pruning and JSON data export/delete.
 
