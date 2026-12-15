@@ -86,3 +86,10 @@ Every entry records a choice made while building Fynd from `Blueprint.md`. Date 
 | Dragonfly | Added `DragonflyOverlay` mounted in `Providers`: an SVG dragonfly in Damson `#3a1230` with translucent wings, fluttering wings and a 26s fly-through path across the viewport every cycle. Fixed overlay, `pointer-events-none`, `aria-hidden`, hidden via `prefers-reduced-motion`. | User asked if a Damson dragonfly could cross the screen; keeps it non-interactive and accessible. |
 | Slider | Added the shadcn `slider` component via the shadcn CLI and overrode its colours to Damson/Vellum/Chartreuse. | Used for the music volume control while staying consistent with the shadcn-only component approach. |
 
+## 2026-12-15 — Dragonfly replaced by button-perching helicopter
+
+| Topic | Decision | Rationale |
+|---|---|---|
+| Helicopter design | Replaced the dragonfly with a detailed small Damson helicopter SVG (gradient fuselage, cockpit glass with reflection, side door, landing skids, tail boom/fin, spinning main + tail rotors, chartreuse stripe/beacon/belly camera pod). Rendered at 48×34px. | User asked for a "100× better" helicopter design and a smaller size. |
+| Placement behaviour | The helicopter queries visible enabled buttons/button-like links every 4.2s, moves with a damped spring to the next visible button, and perches on its top edge (above the button label, never flying across body text). Skips header/dialog/hidden/oversized targets, repositions on scroll/resize, is pointer-events-none and hidden for `prefers-reduced-motion`. | User wanted it moving on top of items like buttons and not over text. CSS rotor animations were added for main/tail rotors. |
+

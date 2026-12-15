@@ -303,34 +303,22 @@
   animation: fynd-eq 0.9s ease-in-out infinite;
 }
 
-/* Decorative dragonfly fly-through */
-@keyframes dragonfly-flight {
-  0% { transform: translate3d(-15vw, 62vh, 0) rotate(-9deg); opacity: 0; }
-  5% { opacity: 0.95; }
-  24% { transform: translate3d(24vw, 31vh, 0) rotate(6deg); }
-  48% { transform: translate3d(52vw, 57vh, 0) rotate(-5deg); }
-  72% { transform: translate3d(78vw, 24vh, 0) rotate(7deg); }
-  90% { opacity: 0.95; }
-  100% { transform: translate3d(116vw, 44vh, 0) rotate(-4deg); opacity: 0; }
+/* Small Damson helicopter rotors */
+@keyframes heli-rotor-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
-.dragonfly-flight {
-  animation: dragonfly-flight 26s cubic-bezier(0.42, 0.05, 0.58, 0.95) infinite;
-  animation-delay: 1.8s;
-  will-change: transform, opacity;
+@keyframes heli-tail-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
-@keyframes dragonfly-wing-left {
-  0%, 100% { transform: rotate(-8deg) scaleY(0.94); }
-  50% { transform: rotate(14deg) scaleY(1.06); }
+.heli-rotor-main {
+  transform-box: view-box;
+  transform-origin: 48px 9px;
+  animation: heli-rotor-spin 0.34s linear infinite;
 }
-@keyframes dragonfly-wing-right {
-  0%, 100% { transform: rotate(8deg) scaleY(0.94); }
-  50% { transform: rotate(-14deg) scaleY(1.06); }
-}
-.dragonfly-wing-left {
-  animation: dragonfly-wing-left 0.38s ease-in-out infinite;
-}
-.dragonfly-wing-right {
-  animation: dragonfly-wing-right 0.38s ease-in-out infinite;
+.heli-rotor-tail {
+  animation: heli-tail-spin 0.22s linear infinite;
 }
 
 [data-slot="slider-track"] {
