@@ -39,7 +39,7 @@ export function AgentStatusPill() {
 
   if (!data?.active) {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-white px-2.5 py-1 text-xs text-ink-3">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-vellum px-2.5 py-1 text-xs text-ink-3">
         <span className="size-1.5 rounded-full bg-ink-3/60" />
         Idle
       </span>
@@ -55,7 +55,7 @@ export function AgentStatusPill() {
   return (
     <Link
       href={`/runs/${data.run.id}`}
-      className="inline-flex items-center gap-1.5 rounded-full border border-brand/25 bg-brand/5 px-2.5 py-1 text-xs text-brand transition-colors hover:bg-brand/10"
+      className="inline-flex items-center gap-1.5 rounded-full border border-brand/25 bg-brand/5 px-2.5 py-1 text-xs text-damson transition-colors hover:bg-brand/10"
     >
       <span className="relative flex size-1.5">
         <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand opacity-50 motion-reduce:animate-none" />

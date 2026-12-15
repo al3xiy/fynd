@@ -55,7 +55,7 @@ export function ContactList({ contacts }: { contacts: ContactDTO[] }) {
     )
   }
   return (
-    <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-white">
+    <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-vellum">
       {contacts.map((c) => (
         <li key={`${c.kind}-${c.normalized}-${c.sourceUrl}`} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">

@@ -227,7 +227,7 @@ export function OfferClient({ initial }: { initial: OfferFormValues }) {
               </p>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="rounded-xl border border-hairline bg-white p-4">
+              <div className="rounded-xl border border-hairline bg-vellum p-4">
                 <span className="font-label !text-[10px]">Subject</span>
                 <p className="mt-1 font-serif text-lg font-light text-ink">{preview.subject}</p>
                 <p className="mt-3 whitespace-pre-wrap text-[13px] leading-relaxed text-ink-2">{preview.body}</p>

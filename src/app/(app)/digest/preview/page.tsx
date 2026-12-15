@@ -26,7 +26,7 @@ export default async function DigestPreviewPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="rounded-xl border border-hairline bg-white p-4">
+          <div className="rounded-xl border border-hairline bg-vellum p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="font-label">Subject</span>
@@ -49,23 +49,23 @@ export default async function DigestPreviewPage() {
             </p>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-hairline bg-white">
+          <div className="overflow-hidden rounded-xl border border-hairline bg-vellum">
             <iframe
               title="Digest email preview"
               srcDoc={preview.html}
-              className="h-[720px] w-full bg-white"
+              className="h-[720px] w-full bg-vellum"
               sandbox=""
             />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded-xl border border-hairline bg-white p-4">
+            <div className="rounded-xl border border-hairline bg-vellum p-4">
               <span className="font-label">Plain-text part</span>
               <pre className="mono mt-2 max-h-80 overflow-auto whitespace-pre-wrap text-[11px] leading-relaxed text-ink-2">
                 {preview.text}
               </pre>
             </div>
-            <div className="rounded-xl border border-hairline bg-white p-4">
+            <div className="rounded-xl border border-hairline bg-vellum p-4">
               <span className="font-label">Recent digests</span>
               {recent.length === 0 ? (
                 <p className="mt-2 text-sm text-ink-3">No digest has been sent or skipped yet.</p>

@@ -1,4 +1,3 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -9,15 +8,14 @@ import { CommandBar, type CategoryOption, type CommandBarState } from "@/compone
 import { StageView } from "@/components/stage/StageView"
 import { useEventAnimator } from "@/components/stage/useEventAnimator"
 import type { StageEvent, StageRun } from "@/components/stage/types"
-import type { UserLimits } from "@/db/schema"
 import { Button } from "@/components/ui/button"
 import { useAnimationStore } from "@/lib/store/animation"
 import { useUIStore } from "@/lib/store/ui"
+import { friendlyError } from "@/lib/errors"
 
 export function AgentStage({
   categoryOptions,
   defaultLocation,
-  limits,
   initialSpeed,
   initialMode,
   initialRun,
@@ -26,7 +24,6 @@ export function AgentStage({
 }: {
   categoryOptions: CategoryOption[]
   defaultLocation: string
-  limits: UserLimits
   initialSpeed: "1x" | "2x" | "off"
   initialMode: "BUSINESSES" | "BUYERS" | "BOTH"
   initialRun: StageRun | null
@@ -44,7 +41,6 @@ export function AgentStage({
   const [events, setEvents] = useState<StageEvent[]>(initialEvents)
   const [starting, setStarting] = useState(false)
   const [speed, setSpeed] = useState<"1x" | "2x" | "off">(initialSpeed)
-  const [typedWhat, setTypedWhat] = useState<string | null>(null)
   const eventsRef = useRef(events)
   const lastPoke = useRef(0)
   const autoRan = useRef(false)
@@ -109,38 +105,11 @@ export function AgentStage({
     }
   }, [runId, runActive])
 
-  const { current, liveEvent, catchUpAvailable, catchUp, reduced } = useEventAnimator({
+  const { liveEvent, catchUpAvailable, catchUp, reduced } = useEventAnimator({
     events,
     resetKey: runId ?? "idle",
     speed,
   })
-
-  // Type the chosen query in the What field, driven by the real plan THOUGHT event.
-  useEffect(() => {
-    if (!current || current.action !== "type") return
-    const meta = (current.event.meta ?? {}) as Record<string, unknown>
-    const cats = Array.isArray(meta.categories) ? (meta.categories as string[]) : []
-    const text =
-      cats.length > 0
-        ? cats
-            .map((slug) => categoryOptions.find((c) => c.slug === slug)?.name ?? slug)
-            .join(", ")
-            .slice(0, 70)
-        : "Any business"
-    if (speed === "off" || reduced) {
-      setTypedWhat(text)
-      return
-    }
-    setTypedWhat("")
-    let i = 0
-    const intervalMs = speed === "2x" ? 16 : 28
-    const id = setInterval(() => {
-      i++
-      setTypedWhat(text.slice(0, i))
-      if (i >= text.length) clearInterval(id)
-    }, intervalMs)
-    return () => clearInterval(id)
-  }, [current, categoryOptions, speed, reduced])
 
   const start = useCallback(
     async (overrides?: Partial<CommandBarState>) => {
@@ -165,10 +134,9 @@ export function AgentStage({
         }
         if (json.attached) toast.info("Resumed your active run.")
         if (json.paused) {
-          toast.warning("Agents are paused in Settings → Limits.")
+          toast.warning("Agents are paused in Settings → Metrics.")
         }
         useAnimationStore.getState().reset()
-        setTypedWhat(null)
         eventsRef.current = json.events ?? []
         setEvents(json.events ?? [])
         setRun(json.run as StageRun)
@@ -233,7 +201,7 @@ export function AgentStage({
   const showStage = Boolean(run)
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-4 py-8 sm:px-8 lg:px-10">
+    <div className="w-full px-4 py-5 sm:px-6 lg:px-7">
       <div className="mb-6">
         <p className="font-label mb-2">{runActive ? "On the hunt" : "Agent"}</p>
         <h1 className="font-serif text-3xl font-light tracking-tight sm:text-4xl">
@@ -241,7 +209,7 @@ export function AgentStage({
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-ink-3">
           {runActive
-            ? "Every movement below is driven by a real RunEvent. Fynd reads public pages, checks evidence and drafts outreach — it never sends."
+            ? "Every highlight below is driven by a real RunEvent. Fynd reads public pages, checks evidence and drafts outreach — it never sends."
             : "Tell Fynd what you sell and where to look. It finds businesses and public requests, sources every contact, and drafts messages you send yourself."}
         </p>
       </div>
@@ -254,7 +222,6 @@ export function AgentStage({
         starting={starting}
         runActive={runActive}
         onCancel={handleCancel}
-        typedWhat={runActive || current ? typedWhat : null}
       />
 
       {run && run.status === "DONE" && (
@@ -262,7 +229,7 @@ export function AgentStage({
           <span className="text-ink-2">
             {run.cursor?.finishedReason ?? "Run complete."}
           </span>
-          <Link href="/leads" className="inline-flex items-center gap-1 text-brand hover:underline">
+          <Link href="/leads" className="inline-flex items-center gap-1 text-damson hover:underline">
             Open results <ArrowRightIcon strokeWidth={1.25} className="size-3.5" />
           </Link>
         </div>
@@ -271,7 +238,7 @@ export function AgentStage({
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-error/20 bg-error/5 px-3.5 py-2.5 text-sm">
           <span className="text-ink-2">
             {run.status === "FAILED"
-              ? `Run failed: ${run.error ?? run.cursor?.finishedReason ?? "unknown error"}`
+              ? `We could not finish this run: ${friendlyError(run.error ?? run.cursor?.finishedReason ?? "unknown error")}`
               : "Run cancelled. You can start a new hunt whenever you like."}
           </span>
           {run.status === "FAILED" && (
@@ -287,13 +254,11 @@ export function AgentStage({
           <StageView
             run={run}
             events={events}
-            current={current}
             liveEvent={liveEvent}
             speed={speed}
             onSpeedChange={changeSpeed}
             catchUpAvailable={catchUpAvailable}
             onCatchUp={catchUp}
-            limits={limits}
             reduced={reduced}
             onRetry={handleRetry}
           />
@@ -301,7 +266,7 @@ export function AgentStage({
       ) : (
         <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-dashed border-hairline px-6 py-16 text-center">
           <p className="max-w-md font-serif text-2xl font-light leading-snug text-ink-2">
-            One calm hunt. Every lead has a source. Every message waits for your send.
+            Find real leads. Send the right message.
           </p>
           <p className="mt-3 max-w-md text-sm text-ink-3">
             Start with a town like Nakuru or Nairobi. Press Start above and watch the loop,

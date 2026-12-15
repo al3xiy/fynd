@@ -60,7 +60,7 @@ const NAV: NavItem[] = [
     icon: SettingsIcon,
     children: [
       { href: "/settings/models", label: "Models", icon: CpuIcon },
-      { href: "/settings/limits", label: "Limits", icon: GaugeIcon },
+      { href: "/settings/limits", label: "Metrics", icon: GaugeIcon },
       { href: "/digest/preview", label: "Digest preview", icon: MailIcon },
     ],
   },
@@ -74,7 +74,7 @@ const BREADCRUMBS: Record<string, string> = {
   "/offer": "Offer",
   "/settings": "Settings",
   "/settings/models": "Models",
-  "/settings/limits": "Limits",
+  "/settings/limits": "Metrics",
   "/digest/preview": "Digest preview",
 }
 
@@ -127,14 +127,14 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                   className={cn(
                     "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors",
                     active
-                      ? "bg-brand/5 text-ink"
+                      ? "bg-brand/45 font-medium text-damson"
                       : "text-ink-2 hover:bg-wash hover:text-ink",
                     collapsed && "justify-center px-0"
                   )}
                 >
                   <Icon
                     strokeWidth={1.25}
-                    className={cn("size-4 shrink-0", active ? "text-brand" : "text-ink-3")}
+                    className={cn("size-4 shrink-0", active ? "text-damson" : "text-ink-3")}
                   />
                   {!collapsed && <span>{item.label}</span>}
                 </Link>
@@ -241,7 +241,7 @@ export function AppShell({
     <div className="flex min-h-screen bg-paper">
       <aside
         className={cn(
-          "hidden shrink-0 border-r border-hairline bg-white lg:block",
+          "hidden shrink-0 border-r border-hairline bg-vellum lg:block",
           sidebarOpen ? "w-[232px]" : "w-[64px]"
         )}
       >
@@ -258,7 +258,7 @@ export function AppShell({
       </Sheet>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-hairline bg-white/95 px-4 backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-hairline bg-vellum/95 px-4 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <Button
               variant="ghost"

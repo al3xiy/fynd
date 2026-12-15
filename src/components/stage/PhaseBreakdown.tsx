@@ -51,21 +51,28 @@ export function PhaseBreakdown({
         <span className="font-label">Phase breakdown</span>
         <span className="mono text-[11px] text-ink-3">{events.length} events</span>
       </div>
-      <div className="divide-y divide-hairline rounded-xl border border-hairline bg-white">
+      <div className="divide-y divide-hairline rounded-xl border border-hairline bg-vellum">
         {PHASES.map((p) => {
           const c = countsFor(events, p.phase)
           const active = liveEvent?.phase === p.phase && status === "RUNNING"
           const done = c.total > 0 && !active
-          const state = active ? "active" : done ? "done" : "idle"
+          const finished = status === "DONE" || status === "FAILED" || status === "CANCELLED"
+          const state = active ? "active" : done ? "done" : finished ? "n/a" : "idle"
           const width = active ? Math.max(24, Math.min(90, c.total * 12)) : done ? 100 : 0
           return (
-            <div key={p.phase} className="px-3.5 py-2.5">
+            <div
+              key={p.phase}
+              className={cn(
+                "px-3.5 py-2.5 transition-colors",
+                active && "bg-brand/20 shadow-[inset_3px_0_0_var(--color-brand)]"
+              )}
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
                     className={cn(
                       "size-1.5 rounded-full",
-                      active ? "bg-brand" : done ? "bg-ok" : "bg-hairline"
+                      active ? "bg-brand ring-2 ring-damson/20" : done ? "bg-ok" : "bg-hairline"
                     )}
                     aria-hidden
                   />
@@ -73,7 +80,7 @@ export function PhaseBreakdown({
                     {p.label}
                   </span>
                 </div>
-                <span className="font-label !text-[10px]">{state}</span>
+                <span className={cn("font-label !text-[10px]", active && "!text-damson")}>{active ? "Active" : state}</span>
               </div>
               <div className="mt-2 flex items-center justify-between gap-3">
                 <div className="mono flex items-center gap-2 text-[10px] text-ink-3">
@@ -108,7 +115,7 @@ export function Funnel({ stats }: { stats: RunStats }) {
   return (
     <section aria-label="Funnel" className="space-y-2">
       <span className="font-label">Funnel</span>
-      <div className="flex items-center justify-between gap-1 rounded-xl border border-hairline bg-white px-3 py-2.5">
+      <div className="flex items-center justify-between gap-1 rounded-xl border border-hairline bg-vellum px-3 py-2.5">
         {items.map((item, i) => (
           <div key={item.label} className="flex items-center gap-1">
             <div className="text-center">

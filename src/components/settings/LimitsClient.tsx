@@ -1,24 +1,21 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 "use client"
 
-import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { AlertTriangleIcon, CpuIcon, Loader2Icon, SaveIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowRightIcon, CpuIcon } from "lucide-react"
 import { PageContainer } from "@/components/shell/PageContainer"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Progress } from "@/components/ui/progress"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
+import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
+import { formatDateTime } from "@/lib/time"
 import { cn } from "@/lib/utils"
+import type { RunStats } from "@/db/schema"
 
-type LimitsResponse = {
-  limits: Record<string, number>
+type MetricsResponse = {
   killSwitch: boolean
   manualRunsToday: number
   draftsToday: number
@@ -38,62 +35,39 @@ type LimitsResponse = {
       exhausted: boolean
     }>
   }
+  recentRuns: Array<{
+    id: string
+    mode: "BUSINESSES" | "BUYERS" | "BOTH"
+    trigger: string
+    status: string
+    params: { locations?: string[] }
+    stats: RunStats
+    createdAt: string
+    startedAt: string | null
+    finishedAt: string | null
+  }>
   services: Record<string, boolean>
 }
 
-const LIMIT_FIELDS = [
-  { key: "manualRunsPerDay", label: "Manual runs per day", hint: "Starts from the Agent stage or ⌘K" },
-  { key: "activeRuns", label: "Active runs allowed", hint: "One active run per user by default" },
-  { key: "maxStepsPerRun", label: "Steps per run", hint: "Agent loop iterations" },
-  { key: "maxSearchesPerRun", label: "Searches per run", hint: "Web search + OSM calls" },
-  { key: "maxPagesPerRun", label: "Pages per run", hint: "Public pages fetched" },
-  { key: "maxLlmCallsPerRun", label: "LLM calls per run", hint: "Planner, extractor, drafter, critic" },
-  { key: "maxWallMinutesPerRun", label: "Wall minutes per run", hint: "Hard time budget" },
-  { key: "draftGenerationsPerDay", label: "Draft generations per day", hint: "Bulk and single draft runs" },
-  { key: "dailySearches", label: "Daily searches (user)", hint: "Across all search providers" },
-] as const
+function runDuration(run: MetricsResponse["recentRuns"][number]) {
+  if (!run.startedAt) return "not started"
+  const end = run.finishedAt ? new Date(run.finishedAt).getTime() : Date.now()
+  const start = new Date(run.startedAt).getTime()
+  const sec = Math.max(0, Math.floor((end - start) / 1000))
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`
+}
 
 export function LimitsClient() {
   const queryClient = useQueryClient()
-  const { data, isLoading, isError, refetch } = useQuery<LimitsResponse>({
-    queryKey: ["limits"],
+  const { data, isLoading, isError, refetch } = useQuery<MetricsResponse>({
+    queryKey: ["metrics"],
     queryFn: async () => {
       const res = await fetch("/api/limits/status")
-      if (!res.ok) throw new Error("Could not load limits")
+      if (!res.ok) throw new Error("Could not load metrics")
       return res.json()
     },
+    refetchInterval: 3000,
   })
-  const [limits, setLimits] = useState<Record<string, number>>({})
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (data?.limits) setLimits(data.limits)
-  }, [data?.limits])
-
-  async function save() {
-    setSaving(true)
-    try {
-      const numeric = Object.fromEntries(
-        Object.entries(limits).map(([k, v]) => [k, Number(v)])
-      )
-      const res = await fetch("/api/settings/limits", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(numeric),
-      })
-      const json = await res.json()
-      if (!res.ok) {
-        toast.error(json.error ?? "Could not save limits.")
-        return
-      }
-      toast.success("Limits saved.")
-      await queryClient.invalidateQueries({ queryKey: ["limits"] })
-    } catch {
-      toast.error("Network error while saving limits.")
-    } finally {
-      setSaving(false)
-    }
-  }
 
   async function toggleKillSwitch(paused: boolean) {
     const res = await fetch("/api/settings", {
@@ -106,13 +80,13 @@ export function LimitsClient() {
       return
     }
     toast.success(paused ? "All agents paused." : "Agents resumed.")
-    await queryClient.invalidateQueries({ queryKey: ["limits"] })
+    await queryClient.invalidateQueries({ queryKey: ["metrics"] })
   }
 
   return (
     <PageContainer
-      title="Limits"
-      description="Protect free tiers. These limits are enforced in code and shown as meters; the kill switch pauses every agent."
+      title="Metrics"
+      description="Live counters for runs, models and search providers. There are no configured run budgets — a hunt finishes every step and only stops when it is done or a real provider fails."
       actions={
         <Button variant="outline" size="sm" className="border-hairline" asChild>
           <Link href="/settings/models">
@@ -129,7 +103,7 @@ export function LimitsClient() {
         </div>
       ) : isError || !data ? (
         <div className="rounded-xl border border-hairline px-6 py-12 text-center">
-          <p className="text-sm text-ink-2">Could not load limits.</p>
+          <p className="text-sm text-ink-2">Could not load metrics.</p>
           <Button variant="outline" size="sm" className="mt-3 border-hairline" onClick={() => refetch()}>
             Retry
           </Button>
@@ -143,7 +117,7 @@ export function LimitsClient() {
                 <div>
                   <div className="text-sm text-ink">Pause all agents</div>
                   <p className="text-xs text-ink-3">
-                    When paused, cron ticks do not start watches and advance calls do not process runs. Nothing is lost.
+                    Temporarily stop the cron tick and advance calls. Nothing is lost; resume whenever you are ready.
                   </p>
                 </div>
               </div>
@@ -153,102 +127,106 @@ export function LimitsClient() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="font-serif text-xl font-light">Budgets today</CardTitle>
+              <CardTitle className="font-serif text-xl font-light">Today at a glance</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-5 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="text-ink-2">Manual runs today (EAT)</span>
-                  <span className="mono text-ink-3">
-                    {data.manualRunsToday} / {data.limits.manualRunsPerDay}
-                  </span>
-                </div>
-                <Progress
-                  value={data.limits.manualRunsPerDay ? Math.min(100, Math.round((data.manualRunsToday / data.limits.manualRunsPerDay) * 100)) : 0}
-                  className="h-1.5 bg-wash [&>div]:bg-brand"
-                />
+            <CardContent className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-hairline bg-card px-4 py-3">
+                <div className="font-label !text-[10px]">Manual runs today</div>
+                <div className="mono mt-1 text-2xl text-ink">{data.manualRunsToday}</div>
+                <div className="text-[11px] text-ink-3">No daily cap applied</div>
               </div>
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="text-ink-2">Draft generations today</span>
-                  <span className="mono text-ink-3">
-                    {data.draftsToday} / {data.limits.draftGenerationsPerDay}
-                  </span>
-                </div>
-                <Progress
-                  value={data.limits.draftGenerationsPerDay ? Math.min(100, Math.round((data.draftsToday / data.limits.draftGenerationsPerDay) * 100)) : 0}
-                  className="h-1.5 bg-wash [&>div]:bg-brand"
-                />
+              <div className="rounded-xl border border-hairline bg-card px-4 py-3">
+                <div className="font-label !text-[10px]">Draft generations today</div>
+                <div className="mono mt-1 text-2xl text-ink">{data.draftsToday}</div>
+                <div className="text-[11px] text-ink-3">No daily cap applied</div>
               </div>
-              <div className="space-y-1.5 sm:col-span-2">
-                <div className="flex justify-between text-xs">
-                  <span className="text-ink-2">Daily searches across providers</span>
-                  <span className="mono text-ink-3">
-                    {data.governor.dailyCount} / {data.governor.dailyLimit}
-                  </span>
-                </div>
-                <Progress
-                  value={data.governor.dailyLimit ? Math.min(100, Math.round((data.governor.dailyCount / data.governor.dailyLimit) * 100)) : 0}
-                  className="h-1.5 bg-wash [&>div]:bg-brand"
-                />
+              <div className="rounded-xl border border-hairline bg-card px-4 py-3">
+                <div className="font-label !text-[10px]">Search calls today</div>
+                <div className="mono mt-1 text-2xl text-ink">{data.governor.dailyCount}</div>
+                <div className="text-[11px] text-ink-3">No daily cap applied</div>
               </div>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle className="font-serif text-xl font-light">Search quota governor</CardTitle>
+              <CardTitle className="font-serif text-xl font-light">Recent run metrics</CardTitle>
               <p className="text-xs text-ink-3">
-                Each provider&apos;s monthly allowance keeps a {Math.round(data.governor.reserveFraction * 100)}% reserve. When a provider is exhausted, Fynd skips it with SKIPPED_QUOTA and tries the next.
+                Every run continues until its final draft and finish step. These counters are for visibility only.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {data.recentRuns.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-hairline px-4 py-6 text-sm text-ink-3">
+                  No runs yet. Start a hunt from the Agent stage.
+                </p>
+              ) : (
+                data.recentRuns.map((run) => (
+                  <div key={run.id} className="rounded-xl border border-hairline bg-card p-4">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-ink">
+                          {run.mode === "BOTH" ? "Businesses + buyers" : run.mode === "BUYERS" ? "Buyer hunt" : "Business hunt"}
+                        </span>
+                        <Badge variant="outline" className="border-hairline text-[10px] uppercase tracking-wider">
+                          {run.status.toLowerCase()}
+                        </Badge>
+                        <span className="text-xs text-ink-3">
+                          {run.params.locations?.join(", ") || "Kenya"} · {formatDateTime(run.createdAt)}
+                        </span>
+                      </div>
+                      <Button variant="ghost" size="xs" asChild>
+                        <Link href={`/runs/${run.id}`}>
+                          Replay <ArrowRightIcon strokeWidth={1.25} className="size-3" />
+                        </Link>
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+                      {[
+                        ["Steps", run.stats.steps],
+                        ["Searches", run.stats.searches],
+                        ["Pages", run.stats.pages],
+                        ["LLM calls", run.stats.llmCalls],
+                        ["Tokens", run.stats.tokens],
+                        ["Leads", run.stats.leads],
+                        ["Contacts", run.stats.contacts],
+                        ["Errors", run.stats.errors],
+                      ].map(([label, value]) => (
+                        <div key={String(label)} className="rounded-lg border border-hairline bg-vellum px-2.5 py-1.5">
+                          <div className="font-label !text-[9px]">{label}</div>
+                          <div className="mono text-sm text-ink">{Number(value).toLocaleString()}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mono mt-2 text-[10px] text-ink-3">Duration {runDuration(run)}</div>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="font-serif text-xl font-light">Search provider usage</CardTitle>
+              <p className="text-xs text-ink-3">
+                Usage is tracked per provider to help you watch free tiers. Calls are never skipped by a budget; if a provider fails or has no key, Fynd tries the next configured provider.
               </p>
             </CardHeader>
             <CardContent className="space-y-4">
               {data.governor.providers.map((p) => {
-                const pct = p.usableCap ? Math.min(100, Math.round((p.monthly / p.usableCap) * 100)) : 0
+                const pct = p.allowance ? Math.min(100, Math.round((p.monthly / p.allowance) * 100)) : 0
                 return (
                   <div key={p.provider} className="space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="capitalize text-ink-2">{p.provider}</span>
-                        {p.exhausted && (
-                          <Badge variant="outline" className="border-warn/40 text-[10px] text-warn">reserve reached</Badge>
-                        )}
-                      </div>
+                      <span className="capitalize text-ink-2">{p.provider}</span>
                       <span className="mono text-ink-3">
-                        {p.monthly} / {p.usableCap} usable · allowance {p.allowance} · {p.remaining} left
+                        {p.monthly} used this month · nominal allowance {p.allowance}
                       </span>
                     </div>
                     <Progress value={pct} className="h-1.5 bg-wash [&>div]:bg-brand" />
                   </div>
                 )
               })}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-serif text-xl font-light">Per-user and per-run limits</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {LIMIT_FIELDS.map((f) => (
-                  <div key={f.key} className="space-y-1.5">
-                    <Label htmlFor={`limit-${f.key}`} className="font-label">{f.label}</Label>
-                    <Input
-                      id={`limit-${f.key}`}
-                      type="number"
-                      min={1}
-                      value={limits[f.key] ?? ""}
-                      onChange={(e) => setLimits((prev) => ({ ...prev, [f.key]: Number(e.target.value) }))}
-                    />
-                    <p className="text-[11px] text-ink-3">{f.hint}</p>
-                  </div>
-                ))}
-              </div>
-              <Button onClick={save} disabled={saving} size="sm">
-                {saving ? <Loader2Icon className="size-3.5 animate-spin" /> : <SaveIcon strokeWidth={1.25} className="size-3.5" />}
-                Save limits
-              </Button>
             </CardContent>
           </Card>
 
@@ -269,6 +247,11 @@ export function LimitsClient() {
               ))}
             </CardContent>
           </Card>
+          {data.recentRuns.some((r) => r.stats.errors > 0) && (
+            <p className="text-xs text-ink-3">
+              Tip: open a run replay to inspect plain-language error messages and skipped sources.
+            </p>
+          )}
         </div>
       )}
     </PageContainer>

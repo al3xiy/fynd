@@ -1,8 +1,7 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray } from "drizzle-orm"
 import { db } from "@/db"
 import {
   appSettings,
-  leads,
   runs,
   userSettings,
   type RunCursor,
@@ -11,7 +10,8 @@ import {
 } from "@/db/schema"
 import { emit, incrementStats } from "@/lib/engine/events"
 import { acquireLease, releaseLease } from "@/lib/engine/lease"
-import { checkRunBudget, getUserLimits, isKillSwitchPaused } from "@/lib/engine/budget"
+import { isKillSwitchPaused } from "@/lib/engine/budget"
+import { friendlyError } from "@/lib/errors"
 import { runAgentStep } from "@/lib/agent/loop"
 import { ensureUserDefaults } from "@/db/seed"
 
@@ -69,39 +69,11 @@ export async function createOrAttachRun(
 ) {
   await ensureUserDefaults(userId)
   if (await isKillSwitchPaused()) {
-    throw new RunLimitError("All agents are paused in Settings → Limits. Resume them to start a run.")
+    throw new RunLimitError("All agents are paused in Settings → Metrics. Resume them to start a run.")
   }
-  const limits = await getUserLimits(userId)
   const active = await getActiveRun(userId)
-  if (active && (limits.activeRuns <= 1 || active.status === "RUNNING")) {
+  if (active) {
     return { run: active, attached: true as const }
-  }
-  if (limits.activeRuns > 1) {
-    const actives = await db
-      .select({ id: runs.id })
-      .from(runs)
-      .where(and(eq(runs.userId, userId), inArray(runs.status, ["QUEUED", "RUNNING"])))
-    if (actives.length >= limits.activeRuns) {
-      return { run: active!, attached: true as const }
-    }
-  }
-  if ((opts.trigger ?? "MANUAL") === "MANUAL") {
-    const countRows = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(runs)
-      .where(
-        and(
-          eq(runs.userId, userId),
-          eq(runs.trigger, "MANUAL"),
-          sql`${runs.createdAt} >= (date_trunc('day', now() AT TIME ZONE 'Africa/Nairobi') AT TIME ZONE 'Africa/Nairobi')`
-        )
-      )
-    const count = countRows[0]?.count ?? 0
-    if (count >= limits.manualRunsPerDay) {
-      throw new RunLimitError(
-        `Daily manual run limit reached (${limits.manualRunsPerDay}/day). Adjust it in Settings → Limits or wait until tomorrow (EAT).`
-      )
-    }
   }
 
   const mode = input.mode ?? "BUSINESSES"
@@ -187,72 +159,6 @@ export async function advanceRun(
       if (processed > 0 && Date.now() - startedLoop >= budgetMs) break
       if (processed >= maxSteps) break
 
-      const limits = await getUserLimits(initial.userId)
-      let hit = checkRunBudget({
-        stats: current.stats,
-        limits,
-        params: current.params,
-        startedAt: current.startedAt,
-        cursorStep: cursor.step,
-      })
-
-      if (hit?.reason === "target_leads") {
-        const searchStage = [
-          "plan",
-          "business_osm",
-          "business_search",
-          "business_enrich",
-          "business_save",
-          "intent_search",
-          "intent_analyze",
-          "intent_save",
-        ].includes(cursor.stage)
-        if (searchStage) {
-          await emit(runId, {
-            phase: "PLAN",
-            kind: "THOUGHT",
-            level: "INFO",
-            message: `Target lead count reached · moving to drafts`,
-            meta: { targetLeads: current.params.targetLeads },
-          })
-          cursor = { ...cursor, stage: "drafts_prep" }
-          await db.update(runs).set({ cursor }).where(eq(runs.id, runId))
-          hit = null
-        } else {
-          hit = null
-        }
-      }
-
-      if (hit) {
-        await emit(runId, {
-          phase: "SYSTEM",
-          kind: "BUDGET_HIT",
-          level: "WARN",
-          message: hit.message,
-          meta: { reason: hit.reason, stats: current.stats },
-        })
-        const leadRows = await db
-          .select({ type: leads.type })
-          .from(leads)
-          .where(eq(leads.runId, runId))
-        const summary = `Run stopped by budget · ${hit.message} · ${leadRows.length} leads collected${leadRows.length > 0 ? " · drafts created where possible" : ""}.`
-        cursor = { ...cursor, stage: "done", finishedReason: summary }
-        await db
-          .update(runs)
-          .set({ cursor, status: "DONE", finishedAt: new Date(), lockedUntil: null })
-          .where(eq(runs.id, runId))
-        await emit(runId, {
-          phase: "SYSTEM",
-          kind: "RUN_DONE",
-          level: "WARN",
-          message: summary,
-          meta: { reason: hit.reason, stats: current.stats },
-        })
-        done = true
-        finalStatus = "DONE"
-        break
-      }
-
       try {
         const step = await runAgentStep({
           runId,
@@ -260,7 +166,6 @@ export async function advanceRun(
           params: current.params,
           cursor,
           stats: current.stats,
-          limits,
           emit: async (event) => {
             await emit(runId, event)
           },
@@ -285,10 +190,7 @@ export async function advanceRun(
         }
         await db.update(runs).set({ cursor, status: "RUNNING" }).where(eq(runs.id, runId))
       } catch (err) {
-        const message = ((err as Error).message || "Unknown agent error")
-          .replace(/\u0000/g, "")
-          .replace(/\s+/g, " ")
-          .slice(0, 400)
+        const message = friendlyError(err, "Something interrupted this step, but the run can continue.")
         const retries = { ...(cursor.retries ?? {}) }
         const key = cursor.stage
         retries[key] = (retries[key] ?? 0) + 1
@@ -297,31 +199,40 @@ export async function advanceRun(
           phase: "SYSTEM",
           kind: "TOOL_FAIL",
           level: "ERROR",
-          message: `Agent step failed · ${key} · ${message}${retries[key] >= 3 ? " · giving up on this run" : " · retrying"}`,
-          meta: { stage: key, error: message, attempt: retries[key] },
+          message:
+            retries[key] >= 3
+              ? `Skipping ${key} after repeated problems · ${message}`
+              : `Step paused briefly · ${message} · retrying`,
+          meta: { stage: key, error: message, attempt: retries[key], friendly: true },
         })
         if (retries[key] >= 3) {
-          cursor.finishedReason = `Run failed after repeated errors: ${message}`
-          await db
-            .update(runs)
-            .set({
-              cursor,
-              status: "FAILED",
-              error: message,
-              finishedAt: new Date(),
-              lockedUntil: null,
-            })
-            .where(eq(runs.id, runId))
-          await emit(runId, {
-            phase: "SYSTEM",
-            kind: "RUN_FAIL",
-            level: "ERROR",
-            message: `Run failed · ${message}`,
-            meta: { stage: key, error: message },
-          })
-          done = true
-          finalStatus = "FAILED"
-          break
+          // Never let one stubborn stage kill the whole run; move to a safe next stage or finish honestly.
+          const stage = cursor.stage
+          const nextStage =
+            stage === "business_osm"
+              ? "business_search"
+              : stage === "business_search"
+                ? "business_enrich"
+                : stage === "business_enrich"
+                  ? "business_save"
+                  : stage === "business_save"
+                    ? "intent_search"
+                    : stage === "intent_search"
+                      ? "intent_analyze"
+                      : stage === "intent_analyze"
+                        ? "intent_save"
+                        : stage === "intent_save"
+                          ? "drafts_prep"
+                          : stage === "drafts_prep"
+                            ? "critic"
+                            : stage === "drafts"
+                              ? "critic"
+                              : stage === "critic"
+                                ? "finish"
+                                : "finish"
+          cursor = { ...cursor, stage: nextStage, retries: {} }
+          await db.update(runs).set({ cursor }).where(eq(runs.id, runId))
+          continue
         }
         await db.update(runs).set({ cursor }).where(eq(runs.id, runId))
       }

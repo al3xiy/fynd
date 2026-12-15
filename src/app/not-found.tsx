@@ -9,7 +9,7 @@ export default function NotFound() {
       <p className="mt-3 max-w-sm text-sm text-ink-3">
         The page or lead you were looking for does not exist, or it was suppressed.
       </p>
-      <Link href="/" className="mt-6 text-sm text-brand underline-offset-4 hover:underline">
+      <Link href="/" className="mt-6 text-sm text-damson underline-offset-4 hover:underline">
         Back to the Agent stage
       </Link>
     </div>

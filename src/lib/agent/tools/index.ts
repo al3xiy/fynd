@@ -9,6 +9,7 @@ import {
 } from "@/lib/agent/tools/lead"
 import { toolDraftMessages } from "@/lib/agent/tools/drafts"
 import { toolClassifyIntent } from "@/lib/agent/tools/intent"
+import { friendlyError } from "@/lib/errors"
 
 export type AgentToolName =
   | "search_web"
@@ -42,6 +43,22 @@ export async function executeTool(
   ctx: ToolContext,
   input: unknown
 ): Promise<unknown> {
+  try {
+    return await runTool(name, ctx, input)
+  } catch (err) {
+    const message = friendlyError(err, `${name} could not finish this step.`)
+    await ctx.emit({
+      phase: "ANALYZE",
+      kind: "TOOL_FAIL",
+      level: "ERROR",
+      message: `${name} · ${message}`,
+      meta: { tool: name, error: message, friendly: true },
+    }).catch(() => {})
+    return { ok: false, error: message }
+  }
+}
+
+async function runTool(name: AgentToolName, ctx: ToolContext, input: unknown): Promise<unknown> {
   switch (name) {
     case "search_web":
       return toolSearchWeb(ctx, input)

@@ -170,7 +170,7 @@ export function WatchesClient() {
   return (
     <PageContainer
       title="Watches"
-      description="Saved recurring hunts. The cron tick starts enabled watches when they are due, respecting your run limits."
+      description="Saved recurring hunts. The cron tick starts enabled watches when they are due and you are not already running a hunt."
       actions={
         <Button
           size="sm"

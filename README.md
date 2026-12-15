@@ -1,6 +1,6 @@
 # Fynd
 
-**Find the people you can help.** Fynd is a calm, Notion-style agentic lead-finding workspace for Kenya. Tell it what you sell and where to look. It searches public sources for businesses and for people publicly asking for services, reads public pages, extracts sourced contacts, audits online presence, scores fit, and drafts an email and a WhatsApp message for each lead. **You press send yourself.**
+**Find real leads. Send the right message.** Fynd is a focused, Notion-style agentic lead-finding workspace for Kenya. Tell it what you sell and where to look. It searches public sources for businesses and for people publicly asking for services, reads public pages, extracts sourced contacts, audits online presence, scores fit, and drafts an email and a WhatsApp message for each lead. **You press send yourself.**
 
 Built with Next.js 16 (App Router), TypeScript, Tailwind v4, shadcn/ui, Drizzle + Neon Postgres, Better Auth, Groq/OpenRouter via an OpenAI-compatible provider layer, Resend + React Email, Tavily/Exa/Serper, OpenStreetMap Overpass/Nominatim, Zustand, TanStack Query, Sonner and Motion.
 
@@ -10,15 +10,17 @@ See [`DECISIONS.md`](./DECISIONS.md) for every build-time decision and trade-off
 
 - **Auth & multi-user** — Better Auth email/password + optional Google OAuth. Every row is scoped by `user_id`.
 - **Offer profile** — services, value props, typical customer, tone, languages (English / Kiswahili / Sheng), signature and live draft preview.
-- **Agent Stage** — command bar, execution loop (`Think → Act → Observe → Evaluate`), tool chips, browser preview of extracted text, phase breakdown, funnel, budget meters, action feed with filters, errors panel and an `AgentCursor` driven strictly by real `RunEvent`s (speed `1× · 2× · Off`, reduced-motion aware). Replay any run from `/runs/[id]` and download its JSON log.
+- **Agent Stage** — command bar, execution loop (`Think → Act → Observe → Evaluate`) with a live chartreuse highlight on the step and tool currently running, browser preview of extracted text, phase breakdown, funnel, run metrics counters, action feed with filters, plain-language errors panel, replay and JSON log download. Motion is driven strictly by real `RunEvent`s and is reduced-motion aware.
 - **Two hunts** —
-  - **Businesses:** OpenStreetMap Overpass + Nominatim with caching/cooldown, web search over Kenyan own sites, robots-aware page fetching, deterministic contact extraction with source URLs, rule-based presence audit and fit scoring.
+  - **Businesses:** OpenStreetMap Nominatim POI search + Overpass fallback with endpoint health/caching, web search over Kenyan own sites, robots-aware page fetching, deterministic contact extraction with source URLs, rule-based presence audit and fit scoring.
   - **Buyers:** public request search across X/Facebook/Reddit/LinkedIn snippets and the open web with freshness ≤ 7 days, English/Kiswahili/Sheng queries, provider/competitor filtering, intent scoring, and `PLATFORM_DM` when no public contact exists. Social pages are never fetched. WhatsApp is paste-in only via **Quick capture**.
 - **Leads** — Businesses | Buyers tabs, filters, search, bulk drafting/skipping, CSV export, lead drawer/detail page, contacts with source chips, findings with evidence links, notes, status history, drafts with copy / regenerate / `mailto:` / `wa.me` / mark contacted, and one-click **Do not contact**.
 - **Drafts** — email and WhatsApp copy grounded only in the lead and offer record; code validator rejects invented URLs, phones, prices and numeric claims; deterministic templates when the model fails or is rejected.
 - **Watches** — saved recurring hunts (daily, twice daily, weekly).
-- **Models & Limits** — registry, per-role ordered chains (drag/arrow reorder, add/remove, enable/disable), live provider refresh with missing-model warnings and replacements, test-model JSON/tool check, usage meters, rate-limit governor, kill switch.
+- **Models & Metrics** — registry, per-role ordered chains (drag/arrow reorder, add/remove, enable/disable), live provider refresh with missing-model warnings and replacements, test-model JSON/tool check, usage meters, live run metrics, provider usage and kill switch.
 - **Digest** — 07:00 EAT daily email (buyers first, top businesses, run health), idempotent per user per local day, skip-if-empty, preview page and manual send.
+- **No artificial run budgets** — run metrics are shown live but do not stop a hunt. A run continues through search, reading, compiling, saving, drafting, critic and finish until it is done; only a real provider failure/timeout or the kill switch can stop it.
+- **Design** — Damson (`#3a1230`) and Vellum (`#f5efdb`) as the main palette with Chartreuse (`#c9f24b`) for primary actions and active-state highlights; full-width content areas and a bold split Damson/Vellum sign-in screen.
 - **Privacy** — hard-coded blocked hosts, robots.txt, public pages only, no logged-in scraping, every contact has `source_url`, user/global suppression list, public `/remove` page, retention pruning and JSON data export/delete.
 
 ## Requirements
@@ -99,7 +101,7 @@ You can also trigger your own digest from **Digest preview → Send digest now**
 7. **cron-job.org** — set up the two jobs above with the Bearer header and `Africa/Nairobi` timezone.
 8. **Smoke test** — start a "Find businesses" hunt for one town, watch the Stage, open a lead and copy a draft; start "Find buyers" and confirm only seeking-service posts; trigger the digest manually and confirm it arrives.
 
-Local verification performed during the build: `pnpm lint`, `pnpm typecheck`, `pnpm test` (42 tests passing) and `pnpm build` all pass; auth, run creation/events, lead capture, model API, digest preview/rendering and production start were smoke-tested against the configured Neon database.
+Local verification performed during the build: `pnpm lint`, `pnpm typecheck`, `pnpm test` (44 tests passing) and `pnpm build` all pass; auth, run creation/events, OpenStreetMap sourcing, lead capture, model API, digest preview/rendering and production start were smoke-tested against the configured Neon database.
 
 ## Architecture
 

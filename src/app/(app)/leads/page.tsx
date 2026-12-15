@@ -8,7 +8,7 @@ export default function LeadsPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-5xl space-y-4 px-6 py-14">
+        <div className="w-full space-y-4 px-4 py-5 sm:px-6 lg:px-7">
           <Skeleton className="h-8 w-40" />
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-64 w-full" />

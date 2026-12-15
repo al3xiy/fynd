@@ -3,6 +3,7 @@ import { getApiUser } from "@/lib/auth"
 import { env } from "@/lib/env"
 import { advanceRun, getRunForUser } from "@/lib/engine/run"
 import { scheduleAdvance } from "@/lib/engine/after"
+import { friendlyError } from "@/lib/errors"
 
 export const maxDuration = 60
 
@@ -17,12 +18,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!run) return NextResponse.json({ error: "Not found" }, { status: 404 })
   }
   const body = (await request.json().catch(() => ({}))) as { budgetMs?: number; maxSteps?: number }
-  const result = await advanceRun(id, {
-    budgetMs: Math.min(body.budgetMs ?? 6000, 30_000),
-    maxSteps: Math.min(body.maxSteps ?? 8, 12),
-  })
-  if (!result.done && !result.paused && result.status === "RUNNING") {
+  try {
+    const result = await advanceRun(id, {
+      budgetMs: Math.min(body.budgetMs ?? 6000, 30_000),
+      maxSteps: Math.min(body.maxSteps ?? 8, 12),
+    })
+    if (!result.done && !result.paused && result.status === "RUNNING") {
+      scheduleAdvance(id)
+    }
+    return NextResponse.json(result)
+  } catch (err) {
+    const message = friendlyError(err, "The run paused briefly while saving. It will continue automatically.")
     scheduleAdvance(id)
+    return NextResponse.json({ leased: false, processed: 0, done: false, status: "RUNNING", error: message }, { status: 200 })
   }
-  return NextResponse.json(result)
 }

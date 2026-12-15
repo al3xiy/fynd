@@ -27,7 +27,7 @@ const STATUSES: LeadStatus[] = ["NEW", "DRAFTED", "CONTACTED", "REPLIED", "WON",
 
 const STATUS_STYLE: Record<string, string> = {
   NEW: "border-hairline text-ink-2",
-  DRAFTED: "border-brand/25 bg-brand/5 text-brand",
+  DRAFTED: "border-brand/25 bg-brand/5 text-damson",
   CONTACTED: "border-info/25 text-info",
   REPLIED: "border-ok/25 text-ok",
   WON: "border-ok/40 bg-ok/5 text-ok",
@@ -123,7 +123,7 @@ export function LeadDetailView({
               href={lead.website.startsWith("http") ? lead.website : `https://${lead.website}`}
               target="_blank"
               rel="noreferrer noopener"
-              className="inline-flex items-center gap-1 text-brand hover:underline"
+              className="inline-flex items-center gap-1 text-damson hover:underline"
             >
               <GlobeIcon strokeWidth={1.25} className="size-3.5" /> {lead.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
               <ExternalLinkIcon strokeWidth={1.25} className="size-3" />
@@ -166,7 +166,7 @@ export function LeadDetailView({
       {lead.type === "INTENT" && (
         <section className="space-y-2">
           <span className="font-label">Public request</span>
-          <div className="space-y-2 rounded-xl border border-hairline bg-white px-3.5 py-3">
+          <div className="space-y-2 rounded-xl border border-hairline bg-vellum px-3.5 py-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
               {lead.platform && <Badge variant="outline" className="border-hairline text-[10px]">{lead.platform.replace("_", " ").toLowerCase()}</Badge>}
               {lead.postedAt && <span>Posted {formatDateTime(lead.postedAt)}</span>}
@@ -182,7 +182,7 @@ export function LeadDetailView({
                 href={lead.postUrl}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="inline-flex items-center gap-1 text-xs text-brand hover:underline"
+                className="inline-flex items-center gap-1 text-xs text-damson hover:underline"
               >
                 View public post <ExternalLinkIcon strokeWidth={1.25} className="size-3" />
               </a>
@@ -194,7 +194,7 @@ export function LeadDetailView({
       {lead.findings?.length > 0 && (
         <section className="space-y-2">
           <span className="font-label">Findings with evidence</span>
-          <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-white">
+          <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-vellum">
             {lead.findings.map((f, i) => (
               <li key={`${f.code}-${i}`} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
                 <div className="flex items-start gap-2">

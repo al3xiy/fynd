@@ -14,7 +14,7 @@ function highlightText(text: string, contacts: Array<{ value?: string; normalize
   const parts = text.split(re)
   return parts.map((part, i) =>
     re.test(part) ? (
-      <mark key={i} className="rounded bg-brand/10 px-0.5 text-ink">
+      <mark key={i} className="rounded bg-brand/50 px-0.5 text-damson">
         {part}
       </mark>
     ) : (
@@ -50,7 +50,7 @@ export function BrowserPreview({ events, liveEvent }: { events: StageEvent[]; li
         <span className="font-label">Browser preview</span>
         <span className="text-[10px] text-ink-3">extracted public text · not a live browser</span>
       </div>
-      <div className="overflow-hidden rounded-xl border border-hairline bg-white">
+      <div className="overflow-hidden rounded-xl border border-hairline bg-vellum">
         <div className="flex items-center gap-2 border-b border-hairline bg-wash/60 px-3 py-2">
           <div className="flex gap-1" aria-hidden>
             <span className="size-2 rounded-full bg-hairline" />
@@ -94,7 +94,7 @@ export function BrowserPreview({ events, liveEvent }: { events: StageEvent[]; li
                   {recentContacts.slice(0, 4).map((c, i) => (
                     <span
                       key={i}
-                      className="mono rounded-full border border-brand/25 bg-brand/5 px-2 py-0.5 text-[10px] text-brand"
+                      className="mono rounded-full border border-damson/25 bg-brand/40 px-2 py-0.5 text-[10px] text-damson"
                     >
                       {String(c.kind ?? "CONTACT").toLowerCase()} · {String(c.normalized ?? c.value ?? "")}
                     </span>

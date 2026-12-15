@@ -12,8 +12,8 @@ export const metadata = { title: "Runs" }
 
 const STATUS_CLASS: Record<string, string> = {
   DONE: "border-ok/30 text-ok",
-  RUNNING: "border-brand/30 text-brand",
-  QUEUED: "border-brand/30 text-brand",
+  RUNNING: "border-brand/30 text-damson",
+  QUEUED: "border-brand/30 text-damson",
   FAILED: "border-error/30 text-error",
   CANCELLED: "border-hairline text-ink-3",
 }

@@ -1,4 +1,4 @@
-import type { RunCursor, RunParams, RunStats, UserLimits } from "@/db/schema"
+import type { RunCursor, RunParams, RunStats } from "@/db/schema"
 
 export type StageEvent = {
   id: number
@@ -24,18 +24,6 @@ export type StageRun = {
   finishedAt: string | null
   createdAt: string
   trigger?: string
-}
-
-export const DEFAULT_LIMITS: UserLimits = {
-  manualRunsPerDay: 10,
-  activeRuns: 1,
-  maxStepsPerRun: 40,
-  maxSearchesPerRun: 25,
-  maxPagesPerRun: 60,
-  maxLlmCallsPerRun: 80,
-  maxWallMinutesPerRun: 12,
-  draftGenerationsPerDay: 40,
-  dailySearches: 120,
 }
 
 export const LOOP_NODES = [

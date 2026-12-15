@@ -3,6 +3,7 @@
 import { RotateCwIcon, AlertCircleIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { StageEvent } from "@/components/stage/types"
+import { friendlyError } from "@/lib/errors"
 
 function sourceOf(event: StageEvent) {
   const m = event.meta as Record<string, unknown>
@@ -21,11 +22,14 @@ function plainReason(event: StageEvent) {
   const m = event.meta as Record<string, unknown>
   if (event.kind === "SKIPPED_ROBOTS") return "robots.txt asks crawlers not to read this page."
   if (event.kind === "SKIPPED_POLICY") return "This domain is on the hard-coded source policy deny list."
-  if (event.kind === "SKIPPED_QUOTA") return "Search quota or daily budget reached; the call was skipped."
+  if (event.kind === "SKIPPED_QUOTA") return "No search provider could take this call right now (missing key or provider quota). Other sources still continue."
   if (event.kind === "BUDGET_HIT") return "A run limit was reached, so the agent stopped cleanly."
   if (event.kind === "RATE_LIMITED") return "The model provider rate-limited this request; Fynd waited or switched models."
   if (event.kind === "MODEL_FALLBACK") return "The preferred model was unavailable; a fallback model handled the step."
   const err = typeof m.error === "string" ? m.error : event.message
+  if (/Failed query:/i.test(err) || /NeonDbError/i.test(err)) {
+    return "The database had a temporary problem. The agent skipped that lookup and kept going."
+  }
   if (/timeout/i.test(err)) return "The site did not respond in time. Other sources can still continue."
   if (/HTTP 404/i.test(err)) return "The page does not exist (404)."
   if (/HTTP 5\d\d/i.test(err)) return "The site returned a server error."
@@ -59,11 +63,11 @@ export function ErrorList({
         <span className="mono text-[11px] text-ink-3">{failures.length}</span>
       </div>
       {failures.length === 0 ? (
-        <div className="rounded-xl border border-hairline bg-white px-3.5 py-3 text-xs text-ink-3">
+        <div className="rounded-xl border border-hairline bg-vellum px-3.5 py-3 text-xs text-ink-3">
           Nothing has failed. Failures and skipped sources will appear here.
         </div>
       ) : (
-        <div className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-white">
+        <div className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-vellum">
           {failures
             .slice(-8)
             .reverse()
@@ -80,7 +84,7 @@ export function ErrorList({
                       <span className="mono text-[10px] uppercase tracking-wider text-ink-3">
                         {sourceOf(event)}
                       </span>
-                      <span className="text-ink">{event.message.slice(0, 140)}</span>
+                      <span className="text-ink">{friendlyError(event.message).slice(0, 180)}</span>
                     </div>
                     <p className="mt-0.5 text-xs text-ink-3">{plainReason(event)}</p>
                   </div>

@@ -12,11 +12,8 @@ import { PhaseBreakdown, Funnel } from "@/components/stage/PhaseBreakdown"
 import { BudgetMeters } from "@/components/stage/BudgetMeters"
 import { ActionFeed } from "@/components/stage/ActionFeed"
 import { ErrorList } from "@/components/stage/ErrorList"
-import { AgentCursor } from "@/components/stage/AgentCursor"
 import { useTypewriter } from "@/lib/useTypewriter"
-import type { AnimationItem } from "@/lib/store/animation"
 import type { StageEvent, StageRun } from "@/components/stage/types"
-import type { UserLimits } from "@/db/schema"
 
 function CurrentThought({
   events,
@@ -58,7 +55,7 @@ function LeadsPreview({ events }: { events: StageEvent[] }) {
           Open results <ArrowRightIcon strokeWidth={1.25} className="size-3" />
         </Link>
       </div>
-      <div className="rounded-xl border border-hairline bg-white">
+      <div className="rounded-xl border border-hairline bg-vellum">
         {latest.length === 0 ? (
           <p className="px-3.5 py-4 text-xs text-ink-3">
             Saved leads will fade in here as soon as they are verified and deduped.
@@ -100,13 +97,11 @@ function LeadsPreview({ events }: { events: StageEvent[] }) {
 export function StageView({
   run,
   events,
-  current,
   liveEvent,
   speed,
   onSpeedChange,
   catchUpAvailable,
   onCatchUp,
-  limits,
   reduced,
   replay,
   onRetry,
@@ -114,32 +109,28 @@ export function StageView({
 }: {
   run: StageRun
   events: StageEvent[]
-  current: AnimationItem | null
   liveEvent: StageEvent | null
   speed: "1x" | "2x" | "off"
   onSpeedChange: (s: "1x" | "2x" | "off") => void
   catchUpAvailable: boolean
   onCatchUp: () => void
-  limits: UserLimits
   reduced: boolean
   replay?: boolean
   onRetry?: (event: StageEvent) => void
   topExtra?: React.ReactNode
 }) {
   const motionReduced = useReducedMotion() ?? false
-  const errorTarget = current?.action === "error" ? current.target : null
   const step = Math.max(run.cursor?.step ?? run.stats.steps, run.stats.steps)
   const active = run.status === "RUNNING" || run.status === "QUEUED"
   return (
     <>
-      <AgentCursor speed={speed} reduced={motionReduced || reduced} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs text-ink-3">
           <Badge
             variant="outline"
             className={cn(
               "border-hairline text-[10px] uppercase tracking-wider",
-              active && "border-brand/30 text-brand",
+              active && "border-brand/30 text-damson",
               run.status === "FAILED" && "border-error/30 text-error",
               run.status === "DONE" && "text-ok"
             )}
@@ -156,7 +147,7 @@ export function StageView({
               Catch up to live
             </Button>
           )}
-          <div className="flex items-center gap-1 rounded-lg border border-hairline bg-white p-0.5" role="group" aria-label="Animation speed">
+          <div className="flex items-center gap-1 rounded-lg border border-hairline bg-vellum p-0.5" role="group" aria-label="Animation speed">
             <GaugeIcon strokeWidth={1.25} className="mx-1 size-3.5 text-ink-3" />
             {(["1x", "2x", "off"] as const).map((s) => (
               <button
@@ -166,7 +157,7 @@ export function StageView({
                 aria-pressed={speed === s}
                 className={cn(
                   "rounded-md px-2 py-0.5 text-[11px] transition-colors",
-                  speed === s ? "bg-ink text-white" : "text-ink-3 hover:text-ink"
+                  speed === s ? "bg-ink text-vellum" : "text-ink-3 hover:text-ink"
                 )}
               >
                 {s === "off" ? "Off" : s}
@@ -187,9 +178,7 @@ export function StageView({
             events={events}
             liveEvent={liveEvent}
             step={step}
-            maxSteps={limits.maxStepsPerRun}
             reduced={motionReduced || reduced}
-            errorTarget={errorTarget}
           />
           <CurrentThought events={events} liveEvent={liveEvent} reduced={motionReduced || reduced} />
           <BrowserPreview events={events} liveEvent={liveEvent} />
@@ -198,13 +187,8 @@ export function StageView({
         <div className="min-w-0 space-y-5">
           <PhaseBreakdown events={events} liveEvent={liveEvent} status={run.status} />
           <Funnel stats={run.stats} />
-          <BudgetMeters
-            stats={run.stats}
-            limits={limits}
-            startedAt={run.startedAt}
-            running={active}
-          />
-          <ActionFeed events={events} />
+          <BudgetMeters stats={run.stats} startedAt={run.startedAt} running={active} />
+          <ActionFeed events={events} liveEvent={liveEvent} />
           <ErrorList events={events} onRetry={onRetry} replay={replay} />
         </div>
       </div>

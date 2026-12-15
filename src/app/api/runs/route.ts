@@ -5,6 +5,7 @@ import { advanceRun, createOrAttachRun, listRunsForUser, RunLimitError } from "@
 import { scheduleAdvance } from "@/lib/engine/after"
 import { getRunEventsForRun } from "@/lib/engine/events"
 import { isKillSwitchPaused } from "@/lib/engine/budget"
+import { friendlyError } from "@/lib/errors"
 
 const createRunSchema = z.object({
   mode: z.enum(["BUSINESSES", "BUYERS", "BOTH"]).default("BUSINESSES"),
@@ -41,13 +42,13 @@ export async function POST(request: Request) {
     } catch {
       // run stays queued; cron tick or browser poke will retry
     }
-    if (result && !result.done && result.status === "RUNNING") scheduleAdvance(run.id)
+    if (!result || (!result.done && result.status === "RUNNING")) scheduleAdvance(run.id)
     const events = await getRunEventsForRun(run.id, 0)
     return NextResponse.json({ run, attached, events, advance: result })
   } catch (err) {
     if (err instanceof RunLimitError) {
       return NextResponse.json({ error: err.message }, { status: 429 })
     }
-    return NextResponse.json({ error: (err as Error).message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err) }, { status: 500 })
   }
 }

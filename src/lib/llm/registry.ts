@@ -209,7 +209,7 @@ export async function callLLM(input: CallLLMInput): Promise<CallLLMResult> {
     }
     const limits: FreeLimits = row.freeLimits ?? {}
     const waitMs = limiter.check(entryKey(row.provider, row.modelId), limits.rpm ?? 30)
-    if (waitMs > 20_000) {
+    if (waitMs > 4_000) {
       attempts.push({ provider: row.provider, model: row.modelId, error: "local rate limit" })
       await recordUsage({ userId: input.userId, provider: row.provider, model: row.modelId, rateLimited: true, failed: true })
       await input.emit?.({
@@ -240,7 +240,7 @@ export async function callLLM(input: CallLLMInput): Promise<CallLLMResult> {
       )
       const tpmKey = `${entryKey(row.provider, row.modelId)}:tpm`
       const tpmWait = limiter.check(tpmKey, tpm, estTokens)
-      if (tpmWait > 20_000) {
+      if (tpmWait > 4_000) {
         attempts.push({ provider: row.provider, model: row.modelId, error: "local TPM limit" })
         await recordUsage({ userId: input.userId, provider: row.provider, model: row.modelId, rateLimited: true, failed: true })
         await input.emit?.({
@@ -357,11 +357,11 @@ export async function callLLM(input: CallLLMInput): Promise<CallLLMResult> {
             phase: "ANALYZE",
             kind: "RATE_LIMITED",
             level: "WARN",
-            message: `${provider.label} ${row.label} · rate limited · ${retryAfter <= 20_000 ? `waiting ${Math.ceil(retryAfter / 1000)}s` : "falling back"}`,
+            message: `${provider.label} ${row.label} · rate limited · ${retryAfter <= 4_000 ? `waiting ${Math.ceil(retryAfter / 1000)}s` : "falling back"}`,
             meta: { provider: row.provider, model: row.modelId, retryAfter },
           })
           if (input.runId) await incrementStats(input.runId, { rateLimited: 1 }).catch(() => {})
-          if (retryAfter <= 20_000 && tries === 0) {
+          if (retryAfter <= 4_000 && tries === 0) {
             await new Promise((r) => setTimeout(r, retryAfter))
             continue
           }

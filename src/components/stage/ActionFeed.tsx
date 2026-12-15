@@ -35,7 +35,7 @@ function kindLabel(event: StageEvent) {
   return event.phase
 }
 
-export function ActionFeed({ events }: { events: StageEvent[] }) {
+export function ActionFeed({ events, liveEvent }: { events: StageEvent[]; liveEvent?: StageEvent | null }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all")
   const scrollRef = useRef<HTMLDivElement>(null)
   const filtered = useMemo(() => {
@@ -63,7 +63,7 @@ export function ActionFeed({ events }: { events: StageEvent[] }) {
               onClick={() => setFilter(f.key)}
               className={cn(
                 "rounded-full px-2 py-0.5 text-[11px] transition-colors",
-                filter === f.key ? "bg-ink text-white" : "text-ink-3 hover:bg-wash hover:text-ink"
+                filter === f.key ? "bg-ink text-vellum" : "text-ink-3 hover:bg-wash hover:text-ink"
               )}
             >
               {f.label}
@@ -73,7 +73,7 @@ export function ActionFeed({ events }: { events: StageEvent[] }) {
       </div>
       <div
         ref={scrollRef}
-        className="mono max-h-[300px] min-h-[110px] overflow-y-auto rounded-xl border border-hairline bg-white px-3 py-2.5 text-[11.5px] leading-relaxed"
+        className="mono max-h-[300px] min-h-[110px] overflow-y-auto rounded-xl border border-hairline bg-vellum px-3 py-2.5 text-[11.5px] leading-relaxed"
       >
         {filtered.length === 0 ? (
           <p className="py-8 text-center font-sans text-xs text-ink-3">No activity yet.</p>
@@ -87,12 +87,19 @@ export function ActionFeed({ events }: { events: StageEvent[] }) {
                   : cat === "skipped"
                     ? "text-warn"
                     : cat === "found"
-                      ? "text-brand"
+                      ? "text-damson"
                       : event.level === "SUCCESS"
                         ? "text-ok"
                         : "text-ink-3"
+              const isLive = Boolean(liveEvent && (liveEvent.id === event.id || liveEvent.seq === event.seq))
               return (
-                <div key={event.id ?? event.seq} className="flex gap-1.5">
+                <div
+                  key={event.id ?? event.seq}
+                  className={cn(
+                    "-mx-1 flex gap-1.5 rounded px-1 transition-colors",
+                    isLive && "bg-brand/25"
+                  )}
+                >
                   <span className="shrink-0 text-ink-3/60">{formatTime(event.at)}</span>
                   <span className={cn("shrink-0", glyphColor)} aria-hidden>
                     {eventGlyph(event)}

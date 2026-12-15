@@ -7,24 +7,21 @@ import { Button } from "@/components/ui/button"
 import { StageView } from "@/components/stage/StageView"
 import { useEventAnimator } from "@/components/stage/useEventAnimator"
 import type { StageEvent, StageRun } from "@/components/stage/types"
-import type { UserLimits } from "@/db/schema"
 import { useUIStore } from "@/lib/store/ui"
 
 export function RunReplayClient({
   run,
   events,
-  limits,
   initialSpeed,
 }: {
   run: StageRun
   events: StageEvent[]
-  limits: UserLimits
   initialSpeed: "1x" | "2x" | "off"
 }) {
   const [speed, setSpeed] = useState<"1x" | "2x" | "off">(initialSpeed)
   const [replayKey, setReplayKey] = useState(0)
   const setUIAnimationSpeed = useUIStore((s) => s.setAnimationSpeed)
-  const { current, liveEvent, catchUpAvailable, catchUp, reduced, playing, setPlaying } = useEventAnimator({
+  const { liveEvent, catchUpAvailable, catchUp, reduced, playing, setPlaying } = useEventAnimator({
     events,
     resetKey: `${run.id}-${replayKey}`,
     speed,
@@ -36,7 +33,7 @@ export function RunReplayClient({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-4 py-8 sm:px-8 lg:px-10">
+    <div className="w-full px-4 py-5 sm:px-6 lg:px-7">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-label mb-2">Run replay</p>
@@ -45,7 +42,7 @@ export function RunReplayClient({
             {run.params.locations?.length ? ` · ${run.params.locations.join(", ")}` : ""}
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-ink-3">
-            A faithful replay of {events.length} real RunEvents. The cursor only moves when an event
+            A faithful replay of {events.length} real RunEvents. Each step highlights only when an event
             says something actually happened.
           </p>
         </div>
@@ -83,13 +80,11 @@ export function RunReplayClient({
       <StageView
         run={run}
         events={events}
-        current={current}
         liveEvent={liveEvent}
         speed={speed}
         onSpeedChange={changeSpeed}
         catchUpAvailable={catchUpAvailable}
         onCatchUp={catchUp}
-        limits={limits}
         reduced={reduced}
         replay
       />

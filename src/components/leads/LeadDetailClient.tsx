@@ -20,7 +20,7 @@ export function LeadDetailClient({ leadId }: { leadId: string }) {
   })
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8 sm:py-10 lg:py-12">
+    <div className="w-full px-4 py-5 sm:px-6 lg:px-7">
       <h1 className="sr-only">Lead detail</h1>
       <Button variant="ghost" size="sm" asChild className="mb-6 -ml-2 text-ink-3">
         <Link href="/leads">
@@ -50,7 +50,7 @@ export function LeadDetailClient({ leadId }: { leadId: string }) {
         </div>
       )}
       {data?.lead && (
-        <div className="rounded-xl border border-hairline bg-white p-5 sm:p-7">
+        <div className="rounded-xl border border-hairline bg-vellum p-5 sm:p-7">
           <LeadDetailView
             lead={data.lead}
             onChanged={() => {

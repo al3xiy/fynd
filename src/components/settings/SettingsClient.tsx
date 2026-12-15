@@ -46,7 +46,6 @@ type SettingsResponse = {
     createdAt: string
   }>
   killSwitch: boolean
-  limits: Record<string, number>
 }
 
 export function SettingsClient() {
@@ -213,7 +212,7 @@ export function SettingsClient() {
                 </Button>
                 <Button variant="outline" size="sm" className="border-hairline" asChild>
                   <Link href="/settings/limits">
-                    Limits <ArrowRightIcon strokeWidth={1.25} className="size-3.5" />
+                    Metrics <ArrowRightIcon strokeWidth={1.25} className="size-3.5" />
                   </Link>
                 </Button>
                 <Button variant="outline" size="sm" className="border-hairline" asChild>
@@ -294,7 +293,7 @@ export function SettingsClient() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-sm text-ink">Animation speed</div>
-                  <div className="text-xs text-ink-3">Controls the AgentCursor and replay dwell time. Off = highlight only.</div>
+                  <div className="text-xs text-ink-3">Controls how quickly the active step highlight updates on the Agent stage and replay. Off = immediate highlight.</div>
                 </div>
                 <Select
                   value={data.settings.animationSpeed}
@@ -368,7 +367,7 @@ export function SettingsClient() {
                   No suppressed contacts yet.
                 </p>
               ) : (
-                <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-white">
+                <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-vellum">
                   {data.suppressions.map((s) => (
                     <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
                       <div className="min-w-0">
@@ -397,7 +396,7 @@ export function SettingsClient() {
               )}
               <p className="text-xs text-ink-3">
                 Businesses can also request removal on the public{" "}
-                <Link href="/remove" target="_blank" className="text-brand hover:underline">
+                <Link href="/remove" target="_blank" className="text-damson hover:underline">
                   /remove page
                 </Link>
                 .

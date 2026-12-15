@@ -38,7 +38,6 @@ export function CommandBar({
   starting,
   runActive,
   onCancel,
-  typedWhat,
   disabled,
 }: {
   state: CommandBarState
@@ -48,7 +47,6 @@ export function CommandBar({
   starting: boolean
   runActive: boolean
   onCancel?: () => void
-  typedWhat?: string | null
   disabled?: boolean
 }) {
   const [catOpen, setCatOpen] = useState(false)
@@ -73,7 +71,7 @@ export function CommandBar({
   return (
     <section
       aria-label="Hunt command bar"
-      className="rounded-xl border border-hairline bg-white p-3 sm:p-4"
+      className="rounded-xl border border-hairline bg-vellum p-3 sm:p-4"
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -117,12 +115,12 @@ export function CommandBar({
             <div
               data-agent-target="where-field"
               className={cn(
-                "flex min-h-8 flex-wrap items-center gap-1.5 rounded-lg border border-hairline bg-white px-2 py-1",
+                "flex min-h-8 flex-wrap items-center gap-1.5 rounded-lg border border-hairline bg-vellum px-2 py-1",
                 state.allKenya && "border-brand/40"
               )}
             >
               {state.allKenya ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-brand/5 px-2 py-0.5 text-xs text-brand">
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand/5 px-2 py-0.5 text-xs text-damson">
                   All Kenya
                   <button
                     type="button"
@@ -243,19 +241,11 @@ export function CommandBar({
                 <button
                   type="button"
                   data-agent-target="what-field"
-                  className={cn(
-                    "flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-hairline bg-white px-2.5 text-left text-sm text-ink transition-colors hover:border-ink-3/40",
-                    typedWhat && "border-brand/50"
-                  )}
+                  className="flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-hairline bg-vellum px-2.5 text-left text-sm text-ink transition-colors hover:border-ink-3/40"
                 >
                   <span className="flex min-w-0 items-center gap-1.5 truncate">
                     <LayersIcon strokeWidth={1.25} className="size-3.5 shrink-0 text-ink-3" />
-                    {typedWhat ? (
-                      <span className="truncate text-brand">
-                        {typedWhat}
-                        <span className="ml-0.5 inline-block h-3.5 w-px animate-pulse bg-brand align-middle motion-reduce:hidden" />
-                      </span>
-                    ) : selectedNames.length > 0 ? (
+                    {selectedNames.length > 0 ? (
                       <span className="truncate">{selectedNames.join(", ")}</span>
                     ) : (
                       <span className="text-ink-2">Any business</span>

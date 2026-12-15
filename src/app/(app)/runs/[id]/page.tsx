@@ -5,7 +5,6 @@ import { db } from "@/db"
 import { userSettings } from "@/db/schema"
 import { getRunForUser } from "@/lib/engine/run"
 import { getRunEventsForRun } from "@/lib/engine/events"
-import { getUserLimits } from "@/lib/engine/budget"
 import { RunReplayClient } from "@/components/stage/RunReplayClient"
 import type { StageEvent, StageRun } from "@/components/stage/types"
 
@@ -17,7 +16,6 @@ export default async function RunReplayPage({ params }: { params: Promise<{ id: 
   const run = await getRunForUser(id, user.id)
   if (!run) notFound()
   const events = await getRunEventsForRun(run.id, 0)
-  const limits = await getUserLimits(user.id)
   const [settings] = await db
     .select({ animationSpeed: userSettings.animationSpeed })
     .from(userSettings)
@@ -51,7 +49,6 @@ export default async function RunReplayPage({ params }: { params: Promise<{ id: 
     <RunReplayClient
       run={serializedRun}
       events={serializedEvents}
-      limits={limits}
       initialSpeed={settings?.animationSpeed ?? "1x"}
     />
   )

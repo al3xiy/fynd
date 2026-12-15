@@ -84,7 +84,6 @@ export function useEventAnimator({
   }
 
   return {
-    current,
     liveEvent: liveEvent as unknown as StageEvent | null,
     catchUpAvailable,
     catchUp,

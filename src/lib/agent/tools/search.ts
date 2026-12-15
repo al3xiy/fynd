@@ -1,4 +1,5 @@
 import { incrementStats } from "@/lib/engine/events"
+import { friendlyError } from "@/lib/errors"
 import { searchWeb } from "@/lib/search/governor"
 import { osmSearch } from "@/lib/sources/osm"
 import { searchWebSchema, osmSearchSchema } from "@/lib/agent/schemas"
@@ -69,14 +70,17 @@ export async function toolSearchWeb(ctx: ToolContext, rawInput: unknown) {
     })
     return { ok: false, skipped: "NO_KEY", results: [], error: res.error }
   }
+  const friendly = /no key|quota|budget|reserve/i.test(res.error ?? "")
+    ? "Web search is not available right now. Fynd will continue with other sources."
+    : friendlyError(new Error(res.error ?? "search failed"), "Web search providers could not answer this query right now.")
   await ctx.emit({
     phase: "SEARCH",
     kind: "TOOL_FAIL",
     level: "ERROR",
-    message: `search_web · "${input.query}" · ${res.error ?? "failed"}`,
-    meta: { tool: "search_web", query: input.query, error: res.error },
+    message: `search_web · "${input.query.slice(0, 50)}" · ${friendly}`,
+    meta: { tool: "search_web", query: input.query, error: friendly },
   })
-  return { ok: false, error: res.error, results: [] }
+  return { ok: false, error: friendly, results: [] }
 }
 
 export async function toolOsmSearch(ctx: ToolContext, rawInput: unknown) {
@@ -94,14 +98,15 @@ export async function toolOsmSearch(ctx: ToolContext, rawInput: unknown) {
   })
   await incrementStats(ctx.runId, { searches: 1 })
   if (!res.ok) {
+    const friendly = "OpenStreetMap results are temporarily unavailable for this category. Fynd will continue with web search."
     await ctx.emit({
       phase: "SEARCH",
       kind: "TOOL_FAIL",
       level: "ERROR",
-      message: `osm_search · ${input.category} · ${res.error ?? "failed"}`,
-      meta: { tool: "osm_search", category: input.category, place: input.place, error: res.error },
+      message: `osm_search · ${input.category} · ${friendly}`,
+      meta: { tool: "osm_search", category: input.category, place: input.place, error: friendly },
     })
-    return { ok: false, results: [], error: res.error }
+    return { ok: false, results: [], error: friendly }
   }
   if (res.results.length === 0) {
     await ctx.emit({

@@ -83,17 +83,6 @@ export async function getSearchGovernorStatus(userId: string) {
   return { providers: status, dailyCount, dailyLimit, reserveFraction: RESERVE_FRACTION }
 }
 
-async function canUseProvider(provider: SearchProviderKey, userId: string): Promise<{ ok: boolean; reason?: string }> {
-  const month = `month:${monthKeyInTz(new Date())}`
-  const monthly = await getPeriodCount(provider, month)
-  const cap = Math.floor(MONTHLY_ALLOWANCES[provider] * (1 - RESERVE_FRACTION))
-  if (monthly >= cap) return { ok: false, reason: `${provider} monthly allowance reserve reached` }
-  const daily = await getDailyCount()
-  const dailyBudget = await getUserDailySearchBudget(userId)
-  if (daily >= dailyBudget) return { ok: false, reason: `daily search budget (${dailyBudget}) reached` }
-  return { ok: true }
-}
-
 export async function recordSearchUsage(provider: SearchProviderKey) {
   await incrementUsage(provider, `month:${monthKeyInTz(new Date())}`)
   await incrementUsage(provider, `day:${appLocalDate()}`)
@@ -119,15 +108,8 @@ export async function searchWeb(input: {
       : input.query
 
   const failures: string[] = []
-  let anyQuotaSkip = false
 
   for (const provider of order) {
-    const quota = await canUseProvider(provider, input.userId)
-    if (!quota.ok) {
-      failures.push(quota.reason ?? "quota")
-      anyQuotaSkip = true
-      continue
-    }
     const res =
       provider === "tavily"
         ? await tavilySearch({ query, freshnessDays: input.freshnessDays, maxResults: input.maxResults })
@@ -151,7 +133,7 @@ export async function searchWeb(input: {
     provider: order[0],
     results: [],
     error: failures.join("; ") || "No search providers configured",
-    skipped: allSkipped ? (anyQuotaSkip ? "QUOTA" : "NO_KEY") : undefined,
+    skipped: allSkipped ? "NO_KEY" : undefined,
   }
 }
 

@@ -31,6 +31,7 @@ async function nominatimThrottle<T>(fn: () => Promise<T>): Promise<T> {
   nominatimChain = new Promise<void>((r) => (resolve = r))
   await prev.catch(() => {})
   try {
+    // Nominatim usage policy: at most one request per second.
     const wait = Math.max(0, lastNominatimAt + 1100 - Date.now())
     if (wait > 0) await new Promise((r) => setTimeout(r, wait))
     lastNominatimAt = Date.now()
@@ -69,7 +70,7 @@ export async function geocodePlace(place: string): Promise<{
 }> {
   const clean = place.trim() || "Nairobi"
   const key = normalizePlaceKey(clean)
-  const cached = await readCache<{ lat: number; lon: number; display: string }>(`geocode:${key}`)
+  const cached = await readCache<{ lat: number; lon: number; display: string }>(`geocode:v2:${key}`)
   if (cached) return { ...cached, source: "cache" }
 
   const fallback = LOCATION_COORDS[key]
@@ -95,7 +96,7 @@ export async function geocodePlace(place: string): Promise<{
         display: result[0].display_name.split(",").slice(0, 2).join(", "),
       }
       if (Number.isFinite(value.lat) && Number.isFinite(value.lon)) {
-        await writeCache(`geocode:${key}`, value, 30 * 86400_000)
+        await writeCache(`geocode:v2:${key}`, value, 30 * 86400_000)
         return { ...value, source: "nominatim" }
       }
     }
@@ -104,10 +105,9 @@ export async function geocodePlace(place: string): Promise<{
   }
   if (fallback) {
     const value = { lat: fallback.lat, lon: fallback.lon, display: fallback.display }
-    await writeCache(`geocode:${key}`, value, 7 * 86400_000)
+    await writeCache(`geocode:v2:${key}`, value, 7 * 86400_000)
     return { ...value, source: "fallback" }
   }
-  // Last resort: Kenya centroid so Overpass can still return something useful.
   return { lat: -0.023559, lon: 37.906193, display: `${titleCase(clean)}, Kenya`, source: "fallback" }
 }
 
@@ -120,6 +120,13 @@ const xmlParser = new XMLParser({
 function asArray<T>(value: T | T[] | undefined): T[] {
   if (!value) return []
   return Array.isArray(value) ? value : [value]
+}
+
+function normalizeWebsite(value: string | undefined | null) {
+  if (!value) return null
+  const clean = value.split(";")[0].trim()
+  if (!clean) return null
+  return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`
 }
 
 function parseOverpass(json: unknown): OsmBusiness[] | null {
@@ -141,9 +148,6 @@ function parseOverpass(json: unknown): OsmBusiness[] | null {
     if (!name) continue
     const lat = el.lat ?? el.center?.lat ?? null
     const lon = el.lon ?? el.center?.lon ?? null
-    const website = tags.website || tags["contact:website"] || tags.url || null
-    const phone = tags.phone || tags["contact:phone"] || tags["contact:mobile"] || null
-    const email = tags.email || tags["contact:email"] || null
     const addrParts = [
       tags["addr:housenumber"],
       tags["addr:street"],
@@ -158,9 +162,9 @@ function parseOverpass(json: unknown): OsmBusiness[] | null {
       locationText: tags["addr:city"] || tags["addr:town"] || "",
       lat,
       lng: lon,
-      website: website && /^https?:\/\//i.test(website) ? website : website ? `https://${website}` : null,
-      phone,
-      email,
+      website: normalizeWebsite(tags.website || tags["contact:website"] || tags.url),
+      phone: tags.phone || tags["contact:phone"] || tags["contact:mobile"] || null,
+      email: tags.email || tags["contact:email"] || null,
       address: addrParts.length ? addrParts.join(", ") : null,
       sourceUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
     })
@@ -168,39 +172,142 @@ function parseOverpass(json: unknown): OsmBusiness[] | null {
   return out
 }
 
-let overpassCooldownUntil = 0
+export type NominatimPlace = {
+  place_id: number
+  osm_type?: string
+  osm_id?: number
+  lat: string
+  lon: string
+  display_name: string
+  name?: string
+  category?: string
+  type?: string
+  extratags?: Record<string, string>
+  address?: Record<string, string>
+}
 
-export async function osmSearch(input: {
-  categorySlug: string
+const NON_BUSINESS_TYPES = new Set([
+  "village",
+  "town",
+  "city",
+  "hamlet",
+  "locality",
+  "suburb",
+  "neighbourhood",
+  "city_district",
+  "county",
+  "state",
+  "country",
+  "administrative",
+  "residential",
+  "road",
+  "street",
+  "path",
+  "footway",
+  "bus_stop",
+  "railway",
+  "river",
+  "water",
+  "peak",
+])
+const NON_BUSINESS_CATEGORIES = new Set(["place", "boundary", "highway", "waterway", "natural", "railway"])
+
+export function parseNominatimPlaces(
+  places: NominatimPlace[],
+  categoryName: string,
+  categorySlug: string,
+  fallbackPlace: string
+): OsmBusiness[] {
+  const seen = new Set<string>()
+  const out: OsmBusiness[] = []
+  for (const p of places) {
+    if (!p || !p.name) continue
+    if (NON_BUSINESS_CATEGORIES.has(p.category ?? "") || NON_BUSINESS_TYPES.has(p.type ?? "")) continue
+    const lat = Number(p.lat)
+    const lon = Number(p.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue
+    const key = `${p.name.toLowerCase()}|${lat.toFixed(3)}|${lon.toFixed(3)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const extra = p.extratags ?? {}
+    const addr = p.address ?? {}
+    const locality =
+      addr.city ||
+      addr.town ||
+      addr.village ||
+      addr.suburb ||
+      addr.municipality ||
+      addr.county ||
+      titleCase(fallbackPlace)
+    const osmRef = p.osm_type && p.osm_id ? `${p.osm_type}/${p.osm_id}` : null
+    out.push({
+      osmId: osmRef ?? `nominatim/${p.place_id}`,
+      name: p.name,
+      category: categoryName,
+      categorySlug,
+      locationText: locality,
+      lat,
+      lng: lon,
+      website: normalizeWebsite(extra.website || extra["contact:website"] || extra.url),
+      phone: extra.phone || extra["contact:phone"] || extra["contact:mobile"] || null,
+      email: extra.email || extra["contact:email"] || null,
+      address: p.display_name?.split(",").slice(0, 5).join(", ") || null,
+      sourceUrl: osmRef
+        ? `https://www.openstreetmap.org/${osmRef}`
+        : `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}`,
+    })
+  }
+  return out
+}
+
+async function nominatimPoiSearch(input: {
+  tagVal: string
   place: string
-  limit?: number
-  radiusMeters?: number
-}): Promise<{ ok: boolean; results: OsmBusiness[]; error?: string; cached?: boolean }> {
-  const category = getCategory(input.categorySlug)
-  if (!category) return { ok: false, results: [], error: "Unknown category" }
-  const placeKey = normalizePlaceKey(input.place)
-  const tagEntry = Object.entries(category.osmTags)[0]
-  if (!tagEntry) return { ok: false, results: [], error: "Category has no OSM tag mapping" }
-  const [tagKey, tagVal] = tagEntry
-  const cacheKey = `osm:${tagKey}:${tagVal}:${placeKey}`
-  const cached = await readCache<OsmBusiness[]>(cacheKey)
-  if (cached) {
-    return { ok: true, results: cached.slice(0, input.limit ?? 30), cached: true }
+  limit: number
+}): Promise<NominatimPlace[] | null> {
+  try {
+    return await nominatimThrottle(async () => {
+      const url = new URL("https://nominatim.openstreetmap.org/search")
+      const keyword = input.tagVal.replace(/_/g, " ")
+      url.searchParams.set("q", `${keyword} ${input.place}, Kenya`)
+      url.searchParams.set("format", "jsonv2")
+      url.searchParams.set("limit", String(Math.min(40, Math.max(10, input.limit))))
+      url.searchParams.set("countrycodes", "ke")
+      url.searchParams.set("extratags", "1")
+      url.searchParams.set("addressdetails", "1")
+      const res = await fetch(url, {
+        headers: { "User-Agent": userAgent(), Accept: "application/json" },
+        signal: AbortSignal.timeout(10000),
+        cache: "no-store",
+      })
+      if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`)
+      return (await res.json()) as NominatimPlace[]
+    })
+  } catch {
+    return null
   }
+}
 
-  const geo = await geocodePlace(input.place)
-  const radius = input.radiusMeters ?? 12000
-  const query = `[out:json][timeout:25];(node["${tagKey}"="${tagVal}"](around:${radius},${geo.lat},${geo.lon});way["${tagKey}"="${tagVal}"](around:${radius},${geo.lat},${geo.lon});relation["${tagKey}"="${tagVal}"](around:${radius},${geo.lat},${geo.lon}););out center tags ${input.limit ?? 30};`
+const OVERPASS_ENDPOINTS = [
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
+]
+const endpointCooldown = new Map<string, number>()
 
-  if (Date.now() < overpassCooldownUntil) {
-    return { ok: false, results: [], error: "Overpass unavailable (retry cooldown)" }
-  }
-  const endpoints = [
-    "https://overpass-api.de/api/interpreter",
-    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-  ]
+async function overpassSearch(input: {
+  tagKey: string
+  tagVal: string
+  lat: number
+  lon: number
+  radius: number
+  limit: number
+}): Promise<{ results: OsmBusiness[]; errors: string[] }> {
+  const { tagKey, tagVal, lat, lon, radius, limit } = input
+  const query = `[out:json][timeout:20];nwr["${tagKey}"="${tagVal}"](around:${radius},${lat},${lon});out center tags ${limit};`
   const errors: string[] = []
-  for (const endpoint of endpoints) {
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    const until = endpointCooldown.get(endpoint) ?? 0
+    if (Date.now() < until) continue
     try {
       const res = await fetch(endpoint, {
         method: "POST",
@@ -210,44 +317,107 @@ export async function osmSearch(input: {
           Accept: "application/json",
         },
         body: `data=${encodeURIComponent(query)}`,
-        signal: AbortSignal.timeout(14_000),
+        signal: AbortSignal.timeout(5000),
         cache: "no-store",
       })
       if (!res.ok) {
         errors.push(`${new URL(endpoint).hostname}: HTTP ${res.status}`)
+        endpointCooldown.set(endpoint, Date.now() + 10 * 60_000)
         continue
       }
       const text = await res.text()
       if (!text.trim().startsWith("{")) {
-        errors.push(`${new URL(endpoint).hostname}: non-JSON response`)
+        errors.push(`${new URL(endpoint).hostname}: unavailable`)
+        endpointCooldown.set(endpoint, Date.now() + 10 * 60_000)
         continue
       }
-      let json: unknown
-      try {
-        json = JSON.parse(text)
-      } catch {
-        errors.push(`${new URL(endpoint).hostname}: invalid JSON`)
-        continue
-      }
-      const parsed = parseOverpass(json)
+      const parsed = parseOverpass(JSON.parse(text))
       if (!parsed) {
         errors.push(`${new URL(endpoint).hostname}: unexpected response`)
         continue
       }
-      const results = parsed.map((r) => ({
+      return { results: parsed, errors }
+    } catch (err) {
+      errors.push(`${new URL(endpoint).hostname}: ${(err as Error).message}`)
+      endpointCooldown.set(endpoint, Date.now() + 10 * 60_000)
+    }
+  }
+  return { results: [], errors }
+}
+
+export async function osmSearch(input: {
+  categorySlug: string
+  place: string
+  limit?: number
+  radiusMeters?: number
+}): Promise<{ ok: boolean; results: OsmBusiness[]; error?: string; cached?: boolean; source?: string }> {
+  const category = getCategory(input.categorySlug)
+  if (!category) return { ok: false, results: [], error: "Unknown category" }
+  const placeKey = normalizePlaceKey(input.place)
+  const tagEntry = Object.entries(category.osmTags)[0]
+  if (!tagEntry) return { ok: false, results: [], error: "Category has no OSM tag mapping" }
+  const [tagKey, tagVal] = tagEntry
+  // v3 deliberately invalidates old poisoned empty caches from broken Overpass mirrors.
+  const cacheKey = `osm:v3:${tagKey}:${tagVal}:${placeKey}`
+  const cached = await readCache<OsmBusiness[]>(cacheKey)
+  if (cached && cached.length > 0) {
+    return { ok: true, results: cached.slice(0, input.limit ?? 30), cached: true, source: "cache" }
+  }
+
+  const limit = input.limit ?? 30
+  const place = titleCase(placeKey)
+
+  // Reliable primary: OpenStreetMap Nominatim POI search (cached + 1 req/sec).
+  let nominatim = await nominatimPoiSearch({ tagVal, place: input.place, limit })
+  let results = nominatim
+    ? parseNominatimPlaces(nominatim, category.name, category.slug, place)
+    : []
+  if (results.length === 0) {
+    // Try the human category name (e.g. "hair salon" instead of "hairdresser").
+    const humanKeyword = category.name.split("/")[0].trim().toLowerCase()
+    if (humanKeyword && humanKeyword !== tagVal.replace(/_/g, " ")) {
+      nominatim = await nominatimPoiSearch({ tagVal: humanKeyword, place: input.place, limit })
+      results = nominatim
+        ? parseNominatimPlaces(nominatim, category.name, category.slug, place)
+        : []
+    }
+  }
+
+  // Fallback to Overpass only for genuinely sparse categories or when Nominatim failed.
+  if (results.length === 0) {
+    const geo = await geocodePlace(input.place)
+    const overpass = await overpassSearch({
+      tagKey,
+      tagVal,
+      lat: geo.lat,
+      lon: geo.lon,
+      radius: input.radiusMeters ?? 12000,
+      limit,
+    })
+    if (overpass.results.length > 0) {
+      results = overpass.results.map((r) => ({
         ...r,
         category: category.name,
         categorySlug: category.slug,
-        locationText: r.locationText || titleCase(placeKey),
+        locationText: r.locationText || place,
       }))
-      await writeCache(cacheKey, results, 7 * 86400_000)
-      return { ok: true, results: results.slice(0, input.limit ?? 30) }
-    } catch (err) {
-      errors.push(`${new URL(endpoint).hostname}: ${(err as Error).message}`)
     }
+    if (results.length > 0) {
+      await writeCache(cacheKey, results, 7 * 86400_000)
+      return { ok: true, results: results.slice(0, limit), source: "overpass" }
+    }
+    if (!nominatim && overpass.errors.length > 0) {
+      return {
+        ok: false,
+        results: [],
+        error: "OpenStreetMap sources are temporarily unavailable for this category.",
+      }
+    }
+    return { ok: true, results: [], source: "osm-empty" }
   }
-  overpassCooldownUntil = Date.now() + 60_000
-  return { ok: false, results: [], error: errors.join("; ") || "Overpass unavailable" }
+
+  await writeCache(cacheKey, results, 7 * 86400_000)
+  return { ok: true, results: results.slice(0, limit), source: "nominatim" }
 }
 
 export async function parseOverpassXmlForTests(xml: string) {

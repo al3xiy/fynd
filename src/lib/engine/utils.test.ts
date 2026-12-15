@@ -1,34 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { TokenBucketLimiter, dailyGuard, parseRetryAfterMs } from "@/lib/llm/limiter"
 import { parseJsonLoose, parseWithSchema } from "@/lib/llm/json"
-import { checkRunBudget, DEFAULT_LIMITS } from "@/lib/engine/budget"
 import { appLocalDate, appLocalTime, formatShortDate, last24Hours } from "@/lib/time"
 import { parseWithSchema as parseSchema } from "@/lib/llm/json"
 import { z } from "zod"
 import { isWatchDue } from "@/lib/engine/scheduler"
-import type { RunParams, RunStats } from "@/db/schema"
-
-const stats: RunStats = {
-  steps: 0,
-  searches: 0,
-  pages: 0,
-  leads: 0,
-  contacts: 0,
-  errors: 0,
-  llmCalls: 0,
-  tokens: 0,
-  skipped: 0,
-  duplicates: 0,
-  found: 0,
-  read: 0,
-  hasContact: 0,
-  deduped: 0,
-  saved: 0,
-  rateLimited: 0,
-  modelFallbacks: 0,
-}
-
-const params: RunParams = { mode: "BUSINESSES", locations: ["Nakuru"], categories: [] }
 
 describe("token bucket limiter", () => {
   it("consumes tokens and reports wait time", () => {
@@ -58,22 +34,6 @@ describe("JSON repair", () => {
     const schema = z.object({ ok: z.boolean() })
     expect(parseWithSchema('{"ok":true}', schema)).toEqual({ ok: true, data: { ok: true } })
     expect(parseSchema('{"ok":"yes"}', schema).ok).toBe(false)
-  })
-})
-
-describe("run budget enforcement", () => {
-  const base = { limits: DEFAULT_LIMITS, params, startedAt: new Date(), now: new Date() }
-  it("stops on each cap", () => {
-    expect(checkRunBudget({ ...base, stats: { ...stats, steps: 40 } })?.reason).toBe("max_steps")
-    expect(checkRunBudget({ ...base, stats: { ...stats, searches: 25 } })?.reason).toBe("max_searches")
-    expect(checkRunBudget({ ...base, stats: { ...stats, pages: 60 } })?.reason).toBe("max_pages")
-    expect(checkRunBudget({ ...base, stats: { ...stats, llmCalls: 80 } })?.reason).toBe("max_llm_calls")
-    const started = new Date(Date.now() - 13 * 60_000)
-    expect(checkRunBudget({ ...base, startedAt: started, stats })?.reason).toBe("max_wall_time")
-    expect(
-      checkRunBudget({ ...base, params: { ...params, targetLeads: 5 }, stats: { ...stats, leads: 5 } })?.reason
-    ).toBe("target_leads")
-    expect(checkRunBudget({ ...base, stats })).toBeNull()
   })
 })
 

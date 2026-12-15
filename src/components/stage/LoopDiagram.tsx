@@ -28,16 +28,12 @@ export function LoopDiagram({
   events,
   liveEvent,
   step,
-  maxSteps,
   reduced,
-  errorTarget,
 }: {
   events: StageEvent[]
   liveEvent: StageEvent | null
   step: number
-  maxSteps: number
   reduced: boolean
-  errorTarget: string | null
 }) {
   const [inspect, setInspect] = useState<{ title: string; events: StageEvent[] } | null>(null)
   const activeNode: LoopNodeKey | null = liveEvent ? loopNodeForEvent(liveEvent) : null
@@ -66,15 +62,14 @@ export function LoopDiagram({
       <div className="flex items-center justify-between">
         <span className="font-label">Execution loop</span>
         <span className="mono text-[11px] text-ink-3">
-          Step {step} / {maxSteps}
+          Step {step}
         </span>
       </div>
 
-      <div className="relative rounded-xl border border-hairline bg-white px-4 py-6 sm:px-6">
+      <div className="relative rounded-xl border border-hairline bg-vellum px-4 py-6 sm:px-6">
         <div className="flex items-center justify-between gap-2">
           {LOOP_NODES.map((node, index) => {
             const active = activeNode === node.key
-            const failed = Boolean(errorTarget && errorTarget === node.target)
             return (
               <div key={node.key} className="flex flex-1 items-center">
                 <div className="flex flex-1 flex-col items-center gap-2">
@@ -82,23 +77,15 @@ export function LoopDiagram({
                     type="button"
                     data-agent-target={node.target}
                     onClick={() => inspectNode(node)}
-                    animate={
-                      active && !reduced
-                        ? { scale: [1, 1.06, 1], y: failed ? [0, -2, 2, -2, 2, 0] : [0, -2, 0] }
-                        : failed && !reduced
-                          ? { x: [0, -3, 3, -3, 3, 0] }
-                          : { scale: 1, x: 0, y: 0 }
-                    }
+                    animate={active && !reduced ? { scale: [1, 1.05, 1] } : { scale: 1 }}
                     transition={
-                      active && !reduced ? { duration: 1.2, repeat: Infinity, ease: "easeInOut" } : { duration: 0.25 }
+                      active && !reduced ? { duration: 1.1, repeat: Infinity, ease: "easeInOut" } : { duration: 0.2 }
                     }
                     className={cn(
-                      "relative flex size-11 items-center justify-center rounded-full border text-[13px] transition-colors focus-visible:outline-none",
-                      failed
-                        ? "border-error/60 bg-error/5 text-error"
-                        : active
-                          ? "border-brand bg-brand/10 text-brand"
-                          : "border-hairline bg-white text-ink-2 hover:border-ink-3/40"
+                      "relative flex size-11 items-center justify-center rounded-full border text-[13px] font-medium transition-colors focus-visible:outline-none",
+                      active
+                        ? "border-damson bg-brand text-damson shadow-[0_0_0_4px_rgba(201,242,75,0.35)]"
+                        : "border-hairline bg-vellum text-ink-2 hover:border-ink-3/40"
                     )}
                     aria-label={`${node.label} step`}
                     aria-current={active ? "step" : undefined}
@@ -107,13 +94,13 @@ export function LoopDiagram({
                     {active && !reduced && (
                       <motion.span
                         className="absolute inset-0 rounded-full border border-brand"
-                        initial={{ scale: 1, opacity: 0.5 }}
-                        animate={{ scale: 1.5, opacity: 0 }}
-                        transition={{ duration: 1.2, repeat: Infinity }}
+                        initial={{ scale: 1, opacity: 0.7 }}
+                        animate={{ scale: 1.45, opacity: 0 }}
+                        transition={{ duration: 1.1, repeat: Infinity }}
                       />
                     )}
                   </motion.button>
-                  <span className={cn("text-xs", active ? "text-ink" : "text-ink-3")}>{node.label}</span>
+                  <span className={cn("text-xs font-medium", active ? "text-damson" : "text-ink-3")}>{node.label}</span>
                 </div>
                 {index < LOOP_NODES.length - 1 && (
                   <div className="mx-1 mb-5 h-px flex-1 bg-hairline sm:mx-2" aria-hidden />
@@ -124,7 +111,7 @@ export function LoopDiagram({
         </div>
         <div className="mt-4 flex items-center justify-center gap-2 text-[11px] text-ink-3">
           <span className="h-px w-10 bg-hairline" aria-hidden />
-          <span className="mono">↺ repeats until finish or budget</span>
+          <span className="mono">↺ repeats until the run finishes</span>
           <span className="h-px w-10 bg-hairline" aria-hidden />
         </div>
       </div>
@@ -142,10 +129,10 @@ export function LoopDiagram({
               className={cn(
                 "mono rounded-full border px-2.5 py-1 text-[11px] transition-colors",
                 active
-                  ? "border-brand bg-brand/10 text-brand"
+                  ? "border-damson bg-brand text-damson"
                   : seen
                     ? "border-hairline bg-wash text-ink-2"
-                    : "border-hairline bg-white text-ink-3/70 hover:text-ink-2"
+                    : "border-hairline bg-vellum text-ink-3/70 hover:text-ink-2"
               )}
             >
               {tool}
@@ -172,7 +159,7 @@ export function LoopDiagram({
                       <span className="mono">{e.level}</span>
                     </div>
                     <p className="mb-2 text-sm text-ink">{e.message}</p>
-                    <pre className="mono max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-white p-2 text-[11px] text-ink-2">
+                    <pre className="mono max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-vellum p-2 text-[11px] text-ink-2">
                       {JSON.stringify(e.meta ?? {}, null, 2)}
                     </pre>
                   </div>

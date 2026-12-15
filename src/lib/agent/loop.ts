@@ -13,7 +13,6 @@ import {
   type RunCursor,
   type RunParams,
   type RunStats,
-  type UserLimits,
 } from "@/db/schema"
 import { DEMO_OFFER } from "@/fixtures/demoOffer"
 import { categoriesForOffer, getCategory, TAXONOMY } from "@/fixtures/taxonomy"
@@ -47,7 +46,6 @@ export type AgentStepInput = {
   params: RunParams
   cursor: RunCursor
   stats: RunStats
-  limits: UserLimits
   emit: (event: EmitEventInput) => Promise<void>
 }
 
@@ -428,16 +426,11 @@ async function businessOsmStage(input: AgentStepInput, cursor: RunCursor, ctx: T
   const candidates = cursor.candidates ?? []
   let found = 0
   if (!res.ok) {
-    cursor.businessIdx = queue.length
-    await ctx.emit({
-      phase: "SEARCH",
-      kind: "THOUGHT",
-      level: "WARN",
-      message: "OpenStreetMap unavailable · continuing with web search and business websites",
-      meta: { error: res.error },
-    })
-    const next = (cursor.searchQueue?.length ?? 0) > 0 ? "business_search" : "business_enrich"
-    await transition(cursor, next, ctx.emit)
+    cursor.businessIdx = idx + 1
+    if (cursor.businessIdx >= queue.length) {
+      const next = (cursor.searchQueue?.length ?? 0) > 0 ? "business_search" : "business_enrich"
+      await transition(cursor, next, ctx.emit)
+    }
     return cursor
   }
   if (res.ok) {
@@ -557,7 +550,13 @@ async function businessSearchStage(input: AgentStepInput, cursor: RunCursor, ctx
 const EXTRA_PAGE_PATTERN = /(contact|about|reach|find-us|get-in-touch|our-story|team|location)/i
 
 async function findExtraPages(pageId: string, baseUrl: string): Promise<string[]> {
-  const [page] = await db.select().from(pages).where(eq(pages.id, pageId)).limit(1)
+  let page: typeof pages.$inferSelect | undefined
+  try {
+    const rows = await db.select().from(pages).where(eq(pages.id, pageId)).limit(1)
+    page = rows[0]
+  } catch {
+    return []
+  }
   if (!page) return []
   const $ = cheerio.load(page.html)
   const base = new URL(baseUrl)
@@ -677,21 +676,24 @@ async function businessSaveStage(input: AgentStepInput, cursor: RunCursor, ctx: 
   const offer = await loadOffer(input.userId)
   const offerText = offerTextOf(offer)
   const candidates = cursor.candidates ?? []
-  const target = input.params.targetLeads ?? (input.params.mode === "BUYERS" ? 10 : 15)
-  const existingRunLeads = await db
-    .select({ id: leads.id })
-    .from(leads)
-    .where(and(eq(leads.userId, input.userId), eq(leads.runId, input.runId)))
-  let totalSaved = existingRunLeads.length
-  const businessTarget =
-    input.params.mode === "BOTH" ? Math.max(6, Math.floor(target / 2)) : target
+
+  let savedBefore = 0
+  try {
+    const existing = await db
+      .select({ id: leads.id })
+      .from(leads)
+      .where(and(eq(leads.userId, input.userId), eq(leads.runId, input.runId)))
+    savedBefore = existing.length
+  } catch {
+    savedBefore = candidates.filter((c) => c.saved && c.leadId).length
+  }
 
   const orderedCandidates = [...candidates].sort(
     (a, b) => Number(Boolean(b.contacts?.length)) - Number(Boolean(a.contacts?.length))
   )
-  for (const candidate of orderedCandidates) {
-    if (candidate.saved || candidate.duplicate || candidate.suppressed) continue
-    if (totalSaved >= businessTarget) break
+
+  const saveOne = async (candidate: (typeof candidates)[number]) => {
+    if (candidate.saved || candidate.duplicate || candidate.suppressed) return
     const findings =
       candidate.findings && candidate.findings.length > 0
         ? candidate.findings
@@ -748,9 +750,24 @@ async function businessSaveStage(input: AgentStepInput, cursor: RunCursor, ctx: 
     if (res.suppressed) candidate.suppressed = true
     if (res.ok && res.leadId) {
       candidate.leadId = res.leadId
-      totalSaved++
+      savedBefore++
     }
   }
+
+  // Prefer actionable leads with a sourced contact.
+  for (const candidate of orderedCandidates) {
+    if ((candidate.contacts?.length ?? 0) === 0) continue
+    await saveOne(candidate)
+  }
+  // Never finish a hunt empty just because no contacts were found: keep the best businesses with honest "no contact found".
+  if (savedBefore === 0) {
+    for (const candidate of orderedCandidates) {
+      if ((candidate.contacts?.length ?? 0) > 0) continue
+      await saveOne(candidate)
+      if (savedBefore >= 5) break
+    }
+  }
+
   cursor.candidates = candidates
   const callIntent =
     (input.params.mode === "BUYERS" || input.params.mode === "BOTH") &&
@@ -900,15 +917,8 @@ function extractHandle(text: string): string | null {
 
 async function intentSaveStage(input: AgentStepInput, cursor: RunCursor, ctx: ToolContext) {
   const candidates = cursor.intentCandidates ?? []
-  const existing = await db
-    .select({ id: leads.id })
-    .from(leads)
-    .where(and(eq(leads.userId, input.userId), eq(leads.runId, input.runId)))
-  let totalSaved = existing.length
-  const target = input.params.targetLeads ?? (input.params.mode === "BUYERS" ? 10 : 15)
   for (const candidate of candidates) {
     if (!candidate.accepted || candidate.saved) continue
-    if (totalSaved >= target) break
     const cls = candidate.classification!
     const combined = `${candidate.title}. ${candidate.snippet}`
     const handle = extractHandle(combined)
@@ -969,7 +979,6 @@ async function intentSaveStage(input: AgentStepInput, cursor: RunCursor, ctx: To
     candidate.saved = true
     if (res.ok && res.leadId) {
       candidate.leadId = res.leadId
-      totalSaved++
     }
   }
   cursor.intentCandidates = candidates

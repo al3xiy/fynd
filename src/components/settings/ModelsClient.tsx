@@ -125,7 +125,7 @@ function RoleEditor({
   }
 
   return (
-    <div className="rounded-xl border border-hairline bg-white p-4">
+    <div className="rounded-xl border border-hairline bg-vellum p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
@@ -472,7 +472,7 @@ export function ModelsClient() {
                 Test sends a tiny JSON and tool-call prompt and stores the result. Missing models are flagged after refresh.
               </p>
             </div>
-            <div className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-white">
+            <div className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-vellum">
               {models.map((m) => (
                 <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0">
@@ -515,7 +515,7 @@ export function ModelsClient() {
                 Counters are recorded per user, provider and model for today (Africa/Nairobi). Optional LLM work stops at 85% of a daily cap.
               </p>
             </div>
-            <div className="overflow-x-auto rounded-xl border border-hairline bg-white">
+            <div className="overflow-x-auto rounded-xl border border-hairline bg-vellum">
               <table className="w-full min-w-[720px] text-left text-sm">
                 <thead className="border-b border-hairline text-[11px] uppercase tracking-[0.12em] text-ink-3">
                   <tr>

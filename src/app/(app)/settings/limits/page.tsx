@@ -1,7 +1,7 @@
 import { LimitsClient } from "@/components/settings/LimitsClient"
 
-export const metadata = { title: "Limits" }
+export const metadata = { title: "Metrics" }
 
-export default function LimitsPage() {
+export default function MetricsPage() {
   return <LimitsClient />
 }

@@ -184,7 +184,7 @@ export function DraftTabs({
         <TabsContent value="email" className="mt-3 space-y-3">
           {latestEmail ? (
             <>
-              <div className="rounded-xl border border-hairline bg-white p-4">
+              <div className="rounded-xl border border-hairline bg-vellum p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="font-label !text-[10px]">Subject</span>
                   <span className="mono text-[10px] text-ink-3">
@@ -222,7 +222,7 @@ export function DraftTabs({
         <TabsContent value="whatsapp" className="mt-3 space-y-3">
           {latestWa ? (
             <>
-              <div className="rounded-xl border border-hairline bg-white p-4">
+              <div className="rounded-xl border border-hairline bg-vellum p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="font-label !text-[10px]">WhatsApp message</span>
                   <span className="mono text-[10px] text-ink-3">

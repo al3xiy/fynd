@@ -3,6 +3,7 @@ import { z } from "zod"
 import { getApiUser } from "@/lib/auth"
 import { ensureUserDefaults } from "@/db/seed"
 import { quickCaptureLead } from "@/lib/leads/capture"
+import { friendlyError } from "@/lib/errors"
 
 const schema = z.object({
   text: z.string().min(8).max(5000),
@@ -26,6 +27,6 @@ export async function POST(request: Request) {
     })
     return NextResponse.json(result, { status: result.duplicate ? 200 : 201 })
   } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 400 })
+    return NextResponse.json({ error: friendlyError(err, "Could not capture that message.") }, { status: 400 })
   }
 }

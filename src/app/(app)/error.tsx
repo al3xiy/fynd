@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 
 export default function AppError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <div className="mx-auto flex max-w-xl flex-col items-center justify-center px-6 py-24 text-center">
+    <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 py-16 text-center">
       <p className="font-label mb-3">Something went wrong</p>
       <h1 className="font-serif text-3xl font-light tracking-tight text-ink">
         We could not load this view.

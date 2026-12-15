@@ -4,7 +4,6 @@ import { db } from "@/db"
 import { offerProfiles, runs as runsTable, userSettings } from "@/db/schema"
 import { getActiveRun } from "@/lib/engine/run"
 import { getRunEventsForRun } from "@/lib/engine/events"
-import { getUserLimits } from "@/lib/engine/budget"
 import { TAXONOMY } from "@/fixtures/taxonomy"
 import { AgentStage } from "@/components/stage/AgentStage"
 import type { StageEvent, StageRun } from "@/components/stage/types"
@@ -39,7 +38,6 @@ export default async function AgentPage({
     .from(offerProfiles)
     .where(eq(offerProfiles.userId, user.id))
     .limit(1)
-  const limits = await getUserLimits(user.id)
   const [settings] = await db
     .select({ animationSpeed: userSettings.animationSpeed })
     .from(userSettings)
@@ -67,7 +65,6 @@ export default async function AgentPage({
     <AgentStage
       categoryOptions={TAXONOMY.map((c) => ({ slug: c.slug, name: c.name, group: c.group }))}
       defaultLocation={offer?.defaultLocation || "Nairobi"}
-      limits={limits}
       initialSpeed={settings?.animationSpeed ?? "1x"}
       initialMode={sp.autorun === "buyers" ? "BUYERS" : "BUSINESSES"}
       initialRun={initialRun}

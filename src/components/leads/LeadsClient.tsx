@@ -57,7 +57,7 @@ const EMPTY_FILTERS: FilterState = {
 
 const STATUS_CLASS: Record<string, string> = {
   NEW: "border-hairline text-ink-2",
-  DRAFTED: "border-brand/25 bg-brand/5 text-brand",
+  DRAFTED: "border-brand/25 bg-brand/5 text-damson",
   CONTACTED: "border-info/25 text-info",
   REPLIED: "border-ok/25 text-ok",
   WON: "border-ok/40 bg-ok/5 text-ok",
@@ -99,7 +99,7 @@ function ContactIcons({ lead }: { lead: LeadListDTO }) {
       {kinds.map((kind) => (
         <Tooltip key={kind}>
           <TooltipTrigger asChild>
-            <span className="inline-flex size-6 items-center justify-center rounded-full border border-hairline bg-white text-ink-2">
+            <span className="inline-flex size-6 items-center justify-center rounded-full border border-hairline bg-vellum text-ink-2">
               {contactIcon(kind)}
               <span className="sr-only">{contactKindLabel(kind)}</span>
             </span>
@@ -258,7 +258,7 @@ export function LeadsClient() {
         </span>
       </div>
 
-      <div className="mb-5 space-y-3 rounded-xl border border-hairline bg-white p-3.5">
+      <div className="mb-5 space-y-3 rounded-xl border border-hairline bg-vellum p-3.5">
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
             <SearchIcon strokeWidth={1.25} className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-ink-3" />

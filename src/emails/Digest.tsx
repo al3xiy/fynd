@@ -51,11 +51,11 @@ export type DigestEmailData = {
   appUrl: string
 }
 
-const ink = "#1a1a1a"
-const ink2 = "#4a4a4a"
-const ink3 = "#8a8a8a"
-const hairline = "#ececec"
-const accent = BRAND.accent
+const ink = "#3a1230"
+const ink2 = "#5c3850"
+const ink3 = "#715a69"
+const hairline = "#ded3b9"
+const accent = "#c9f24b"
 
 export function DigestEmail({ data }: { data: DigestEmailData }) {
   const count = data.leadCount
@@ -70,8 +70,8 @@ export function DigestEmail({ data }: { data: DigestEmailData }) {
           ? `${count} new lead${count === 1 ? "" : "s"} found in the last 24 hours on ${BRAND.name}`
           : `No new leads in the last 24 hours on ${BRAND.name}`}
       </Preview>
-      <Body style={{ backgroundColor: "#ffffff", color: ink, fontFamily: "Inter, Arial, sans-serif", margin: 0, padding: 0 }}>
-        <Container style={{ maxWidth: 600, margin: "0 auto", padding: "40px 24px", backgroundColor: "#ffffff" }}>
+      <Body style={{ backgroundColor: "#f5efdb", color: ink, fontFamily: "Inter, Arial, sans-serif", margin: 0, padding: 0 }}>
+        <Container style={{ maxWidth: 600, margin: "0 auto", padding: "40px 24px", backgroundColor: "#fbf7ea" }}>
           <Text style={{ fontSize: 11, letterSpacing: "0.12em", textTransform: "uppercase", color: ink3, margin: "0 0 12px" }}>
             {BRAND.name} · daily digest
           </Text>
@@ -118,7 +118,7 @@ export function DigestEmail({ data }: { data: DigestEmailData }) {
                     {lead.contacts.map((c) => `${c.kind.toLowerCase()} ${c.value}`).join(" · ")}
                   </Text>
                   {lead.postUrl && (
-                    <Link href={lead.postUrl} style={{ fontSize: 13, color: accent, textDecoration: "underline" }}>
+                    <Link href={lead.postUrl} style={{ fontSize: 13, color: ink, textDecoration: "underline" }}>
                       View public post →
                     </Link>
                   )}
@@ -171,7 +171,7 @@ export function DigestEmail({ data }: { data: DigestEmailData }) {
             href={`${data.appUrl}/leads`}
             style={{
               backgroundColor: accent,
-              color: "#ffffff",
+              color: ink,
               borderRadius: 8,
               fontSize: 14,
               fontWeight: 500,

@@ -63,7 +63,7 @@ export function QuickCaptureDialog() {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-serif text-2xl font-light">
-            <MessageSquarePlusIcon strokeWidth={1.25} className="size-5 text-brand" />
+            <MessageSquarePlusIcon strokeWidth={1.25} className="size-5 text-damson" />
             Quick capture
           </DialogTitle>
           <DialogDescription>
