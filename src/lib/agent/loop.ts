@@ -5,6 +5,7 @@ import { db } from "@/db"
 import {
   contacts,
   drafts,
+  leadDiscoveryLog,
   leads,
   offerProfiles,
   pages,
@@ -39,6 +40,131 @@ import { reasonForFit, scoreFit, siteAuditFromMetadata } from "@/lib/crawl/audit
 import { buildIntentQueries } from "@/lib/intent/queries"
 import { normalizeSuppressionValue } from "@/lib/policy/suppression"
 import { BRAND } from "@/lib/brand"
+import { RUN_POLICY } from "@/lib/engine/run-policy"
+
+type ExistingLeadIndex = {
+  keys: Set<string>
+  domains: Set<string>
+  names: Set<string>
+  postUrls: Set<string>
+}
+
+async function loadExistingLeadIndex(userId: string): Promise<ExistingLeadIndex> {
+  const index: ExistingLeadIndex = { keys: new Set(), domains: new Set(), names: new Set(), postUrls: new Set() }
+  const addRow = (row: {
+    dedupeKey: string | null
+    website: string | null
+    name: string
+    locationText: string | null
+  }) => {
+    if (row.dedupeKey) index.keys.add(row.dedupeKey)
+    const domain = domainOf(row.website)
+    if (domain) index.domains.add(domain)
+    index.names.add(`${slugify(row.name)}|${slugify(row.locationText || "")}`)
+  }
+  try {
+    const rows = await db
+      .select({
+        dedupeKey: leads.dedupeKey,
+        website: leads.website,
+        name: leads.name,
+        locationText: leads.locationText,
+        postUrl: leads.postUrl,
+      })
+      .from(leads)
+      .where(eq(leads.userId, userId))
+      .limit(3000)
+    for (const row of rows) {
+      addRow(row)
+      if (row.postUrl) index.postUrls.add(normalizeUrl(row.postUrl))
+    }
+  } catch {
+    // If the lookup fails, save_lead still performs its own suppression/dedupe check.
+  }
+  try {
+    const logged = await db
+      .select({
+        dedupeKey: leadDiscoveryLog.dedupeKey,
+        website: leadDiscoveryLog.website,
+        name: leadDiscoveryLog.name,
+        locationText: leadDiscoveryLog.locationText,
+      })
+      .from(leadDiscoveryLog)
+      .where(eq(leadDiscoveryLog.userId, userId))
+      .limit(5000)
+    for (const row of logged) addRow(row)
+  } catch {
+    // optional memory enhancement
+  }
+  return index
+}
+
+type DiscoveryEntry = {
+  dedupeKey: string
+  name: string
+  website?: string | null
+  locationText?: string
+  sourceKind: string
+}
+
+async function logDiscoveredLeads(userId: string, runId: string, entries: DiscoveryEntry[]) {
+  if (entries.length === 0) return
+  const unique = new Map(entries.map((e) => [e.dedupeKey, e]))
+  try {
+    await db
+      .insert(leadDiscoveryLog)
+      .values(
+        [...unique.values()].map((e) => ({
+          userId,
+          runId,
+          dedupeKey: e.dedupeKey,
+          name: e.name.slice(0, 240),
+          website: e.website ?? null,
+          locationText: e.locationText ?? "",
+          sourceKind: e.sourceKind,
+          outcome: "DISCOVERED",
+        }))
+      )
+      .onConflictDoUpdate({
+        target: [leadDiscoveryLog.userId, leadDiscoveryLog.dedupeKey],
+        set: { lastSeenAt: new Date(), runId },
+      })
+  } catch {
+    // The save_lead step still dedupes against the leads table.
+  }
+}
+
+function isKnownBusiness(
+  index: ExistingLeadIndex,
+  input: { name: string; locationText?: string; website?: string | null }
+) {
+  if (
+    index.keys.has(
+      dedupeKeyForBusiness({
+        name: input.name,
+        location: input.locationText,
+        website: input.website,
+      })
+    )
+  ) {
+    return true
+  }
+  const domain = domainOf(input.website)
+  if (domain && index.domains.has(domain)) return true
+  return index.names.has(`${slugify(input.name)}|${slugify(input.locationText || "")}`)
+}
+
+async function countRunLeads(runId: string, userId: string) {
+  try {
+    const rows = await db
+      .select({ id: leads.id })
+      .from(leads)
+      .where(and(eq(leads.userId, userId), eq(leads.runId, runId)))
+    return rows.length
+  } catch {
+    return 0
+  }
+}
 
 export type AgentStepInput = {
   runId: string
@@ -425,6 +551,7 @@ async function businessOsmStage(input: AgentStepInput, cursor: RunCursor, ctx: T
   }
   const candidates = cursor.candidates ?? []
   let found = 0
+  let knownSkipped = 0
   if (!res.ok) {
     cursor.businessIdx = idx + 1
     if (cursor.businessIdx >= queue.length) {
@@ -433,9 +560,12 @@ async function businessOsmStage(input: AgentStepInput, cursor: RunCursor, ctx: T
     }
     return cursor
   }
+  const discovered: DiscoveryEntry[] = []
   if (res.ok) {
+    const existingIndex = await loadExistingLeadIndex(input.userId)
     for (const r of res.results) {
       if (!r.name || candidates.length >= 80) continue
+      const locationText = titleCase(r.locationText || item.location)
       const key = r.website
         ? `business:${domainOf(r.website) ?? normalizeUrl(r.website)}`
         : `business:${slugify(r.name)}:${slugify(item.location)}`
@@ -443,10 +573,25 @@ async function businessOsmStage(input: AgentStepInput, cursor: RunCursor, ctx: T
         candidates.some(
           (c) =>
             c.key === key ||
-            c.name.toLowerCase() === r.name.toLowerCase() &&
-              (c.locationText || "").toLowerCase() === item.location.toLowerCase()
+            (c.name.toLowerCase() === r.name.toLowerCase() &&
+              (c.locationText || "").toLowerCase() === item.location.toLowerCase())
         )
       ) {
+        continue
+      }
+      if (
+        isKnownBusiness(existingIndex, {
+          name: r.name,
+          locationText,
+          website: r.website ?? null,
+        }) ||
+        isKnownBusiness(existingIndex, {
+          name: r.name,
+          locationText: item.location,
+          website: r.website ?? null,
+        })
+      ) {
+        knownSkipped++
         continue
       }
       const contactsList = osmContacts(r)
@@ -466,8 +611,30 @@ async function businessOsmStage(input: AgentStepInput, cursor: RunCursor, ctx: T
         sourceKind: "OSM",
         contacts: contactsList,
       })
+      discovered.push({
+        dedupeKey: dedupeKeyForBusiness({
+          name: r.name,
+          location: locationText,
+          website: r.website ?? null,
+        }),
+        name: r.name,
+        website: r.website ?? null,
+        locationText,
+        sourceKind: "OSM",
+      })
       found++
     }
+    await logDiscoveredLeads(input.userId, input.runId, discovered)
+  }
+  if (knownSkipped > 0) {
+    await incrementStats(input.runId, { duplicates: knownSkipped })
+    await ctx.emit({
+      phase: "SEARCH",
+      kind: "DUPLICATE",
+      level: "INFO",
+      message: `Already saved · ${knownSkipped} known business${knownSkipped === 1 ? "" : "es"} skipped before scraping`,
+      meta: { tool: "osm_search", skippedKnown: knownSkipped, category: item.category, place: item.location },
+    })
   }
   cursor.candidates = candidates
   cursor.businessIdx = idx + 1
@@ -508,7 +675,10 @@ async function businessSearchStage(input: AgentStepInput, cursor: RunCursor, ctx
   }
   const candidates = cursor.candidates ?? []
   let found = 0
+  let knownSkipped = 0
+  const discovered: DiscoveryEntry[] = []
   if (res.ok && res.results) {
+    const existingIndex = await loadExistingLeadIndex(input.userId)
     for (const r of res.results) {
       if (candidates.length >= 80) break
       if (isForbiddenUrl(r.url).forbidden) continue
@@ -523,6 +693,16 @@ async function businessSearchStage(input: AgentStepInput, cursor: RunCursor, ctx
           .trim()
           .slice(0, 90) || titleCase(host.split(".")[0])
       const cat = getCategory(item.category)
+      if (
+        isKnownBusiness(existingIndex, {
+          name,
+          locationText: titleCase(item.location),
+          website: normalized,
+        })
+      ) {
+        knownSkipped++
+        continue
+      }
       const snippetContacts = contactsFromSnippet(r.snippet ?? "", normalized)
       candidates.push({
         key: `business:${host}`,
@@ -535,8 +715,30 @@ async function businessSearchStage(input: AgentStepInput, cursor: RunCursor, ctx
         sourceKind: "SEARCH",
         contacts: snippetContacts,
       })
+      discovered.push({
+        dedupeKey: dedupeKeyForBusiness({
+          name,
+          location: titleCase(item.location),
+          website: normalized,
+        }),
+        name,
+        website: normalized,
+        locationText: titleCase(item.location),
+        sourceKind: "SEARCH",
+      })
       found++
     }
+    await logDiscoveredLeads(input.userId, input.runId, discovered)
+  }
+  if (knownSkipped > 0) {
+    await incrementStats(input.runId, { duplicates: knownSkipped })
+    await ctx.emit({
+      phase: "SEARCH",
+      kind: "DUPLICATE",
+      level: "INFO",
+      message: `Already saved · ${knownSkipped} known website${knownSkipped === 1 ? "" : "s"} skipped before scraping`,
+      meta: { tool: "search_web", skippedKnown: knownSkipped, category: item.category, location: item.location },
+    })
   }
   cursor.candidates = candidates
   cursor.searchIdx = idx + 1
@@ -666,7 +868,18 @@ async function businessEnrichStage(input: AgentStepInput, cursor: RunCursor, ctx
   candidate.enriched = true
   cursor.enrichIdx = idx + 1
   cursor.candidates = candidates
-  if ((cursor.enrichIdx ?? 0) >= candidates.length) {
+  const qualityTarget = input.params.targetLeads ?? RUN_POLICY.qualityLeadTarget
+  const contactable = candidates.filter((c) => (c.contacts?.length ?? 0) > 0).length
+  if ((cursor.enrichIdx ?? 0) >= candidates.length || contactable >= qualityTarget) {
+    if (contactable >= qualityTarget && (cursor.enrichIdx ?? 0) < candidates.length) {
+      await ctx.emit({
+        phase: "SCRAPE",
+        kind: "THOUGHT",
+        level: "INFO",
+        message: `Target reached · ${contactable} contactable leads ready · moving to compile and save`,
+        meta: { contactable, target: qualityTarget },
+      })
+    }
     await transition(cursor, "business_save", ctx.emit)
   }
   return cursor
@@ -754,9 +967,11 @@ async function businessSaveStage(input: AgentStepInput, cursor: RunCursor, ctx: 
     }
   }
 
-  // Prefer actionable leads with a sourced contact.
+  const qualityTarget = input.params.targetLeads ?? RUN_POLICY.qualityLeadTarget
+  // Prefer actionable leads with a sourced contact, stopping discovery at the quality target.
   for (const candidate of orderedCandidates) {
     if ((candidate.contacts?.length ?? 0) === 0) continue
+    if (savedBefore >= qualityTarget) break
     await saveOne(candidate)
   }
   // Never finish a hunt empty just because no contacts were found: keep the best businesses with honest "no contact found".
@@ -764,14 +979,24 @@ async function businessSaveStage(input: AgentStepInput, cursor: RunCursor, ctx: 
     for (const candidate of orderedCandidates) {
       if ((candidate.contacts?.length ?? 0) > 0) continue
       await saveOne(candidate)
-      if (savedBefore >= 5) break
+      if (savedBefore >= Math.min(5, qualityTarget)) break
     }
   }
 
   cursor.candidates = candidates
+  if (savedBefore >= qualityTarget) {
+    await ctx.emit({
+      phase: "COMPILE",
+      kind: "THOUGHT",
+      level: "SUCCESS",
+      message: `Target reached · ${savedBefore} qualified leads saved · stopping discovery`,
+      meta: { qualifiedLeads: savedBefore, target: qualityTarget },
+    })
+  }
   const callIntent =
     (input.params.mode === "BUYERS" || input.params.mode === "BOTH") &&
-    (cursor.intentQueue?.length ?? 0) > 0
+    (cursor.intentQueue?.length ?? 0) > 0 &&
+    (input.params.mode === "BUYERS" || savedBefore < qualityTarget)
   if (callIntent) {
     await transition(cursor, "intent_search", ctx.emit)
   } else {
@@ -811,7 +1036,10 @@ async function intentSearchStage(input: AgentStepInput, cursor: RunCursor, ctx: 
   }
   const batch = queue.slice(idx, idx + 2)
   const candidates = cursor.intentCandidates ?? []
+  const existingIndex = await loadExistingLeadIndex(input.userId)
+  let knownSkipped = 0
   let found = 0
+  const discovered: DiscoveryEntry[] = []
   for (const item of batch) {
     const res = (await executeTool("search_web", ctx, {
       query: item.query,
@@ -832,6 +1060,11 @@ async function intentSearchStage(input: AgentStepInput, cursor: RunCursor, ctx: 
       const snippet = (r.snippet || r.title || "").slice(0, 600)
       if (!snippet.trim()) continue
       if (!looksLikePublicPost(platform, url, r.title || "")) continue
+      const knownKey = dedupeKeyForIntent({ postUrl: url, excerpt: snippet, handle: extractHandle(`${r.title} ${snippet}`), platform })
+      if (existingIndex.keys.has(knownKey) || existingIndex.postUrls.has(url)) {
+        knownSkipped++
+        continue
+      }
       candidates.push({
         key: `intent:${url}`,
         title: (r.title || "Public post").slice(0, 180),
@@ -840,9 +1073,27 @@ async function intentSearchStage(input: AgentStepInput, cursor: RunCursor, ctx: 
         platform,
         postedAt: parseDateSafe(r.publishedAt),
       })
+      discovered.push({
+        dedupeKey: knownKey,
+        name: (r.title || "Public post").slice(0, 180),
+        website: null,
+        locationText: "",
+        sourceKind: "SEARCH",
+      })
       addedForQuery++
       found++
     }
+  }
+  await logDiscoveredLeads(input.userId, input.runId, discovered)
+  if (knownSkipped > 0) {
+    await incrementStats(input.runId, { duplicates: knownSkipped })
+    await ctx.emit({
+      phase: "SEARCH",
+      kind: "DUPLICATE",
+      level: "INFO",
+      message: `Already saved · ${knownSkipped} known public post${knownSkipped === 1 ? "" : "s"} skipped before classifying`,
+      meta: { tool: "search_web", skippedKnown: knownSkipped },
+    })
   }
   cursor.intentIdx = idx + batch.length
   cursor.intentCandidates = candidates
@@ -917,8 +1168,11 @@ function extractHandle(text: string): string | null {
 
 async function intentSaveStage(input: AgentStepInput, cursor: RunCursor, ctx: ToolContext) {
   const candidates = cursor.intentCandidates ?? []
+  let qualified = await countRunLeads(input.runId, input.userId)
+  const qualityTarget = input.params.targetLeads ?? RUN_POLICY.qualityLeadTarget
   for (const candidate of candidates) {
     if (!candidate.accepted || candidate.saved) continue
+    if (qualified >= qualityTarget) break
     const cls = candidate.classification!
     const combined = `${candidate.title}. ${candidate.snippet}`
     const handle = extractHandle(combined)
@@ -979,10 +1233,20 @@ async function intentSaveStage(input: AgentStepInput, cursor: RunCursor, ctx: To
     candidate.saved = true
     if (res.ok && res.leadId) {
       candidate.leadId = res.leadId
+      qualified++
     }
   }
   cursor.intentCandidates = candidates
   cursor.intentSaveDone = true
+  if (qualified >= qualityTarget) {
+    await ctx.emit({
+      phase: "COMPILE",
+      kind: "THOUGHT",
+      level: "SUCCESS",
+      message: `Target reached · ${qualified} qualified leads saved · stopping discovery`,
+      meta: { qualifiedLeads: qualified, target: qualityTarget },
+    })
+  }
   await transition(cursor, "drafts_prep", ctx.emit)
   return cursor
 }

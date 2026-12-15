@@ -2,7 +2,7 @@ import Link from "next/link"
 import { ArrowRightIcon, PlusIcon } from "lucide-react"
 import { requireUser } from "@/lib/auth"
 import { listRunsForUser } from "@/lib/engine/run"
-import { formatDateTime } from "@/lib/time"
+import { formatDateTime, formatDuration, nowMs } from "@/lib/time"
 import { PageContainer } from "@/components/shell/PageContainer"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -59,6 +59,18 @@ export default async function RunsPage() {
                     </div>
                     <p className="mt-1 text-xs text-ink-3">
                       {run.params.locations?.join(", ") || "Kenya"} · {formatDateTime(run.createdAt)}
+                      {run.startedAt
+                        ? ` · took ${formatDuration(
+                            Math.max(
+                              0,
+                              Math.floor(
+                                ((run.finishedAt ? new Date(run.finishedAt).getTime() : nowMs()) -
+                                  new Date(run.startedAt).getTime()) /
+                                  1000
+                              )
+                            )
+                          )}`
+                        : ""}
                       {run.cursor?.finishedReason ? ` · ${run.cursor.finishedReason.slice(0, 110)}` : ""}
                     </p>
                   </div>

@@ -10,7 +10,7 @@ See [`DECISIONS.md`](./DECISIONS.md) for every build-time decision and trade-off
 
 - **Auth & multi-user** — Better Auth email/password + optional Google OAuth. Every row is scoped by `user_id`.
 - **Offer profile** — services, value props, typical customer, tone, languages (English / Kiswahili / Sheng), signature and live draft preview.
-- **Agent Stage** — command bar, execution loop (`Think → Act → Observe → Evaluate`) with a live chartreuse highlight on the step and tool currently running, browser preview of extracted text, phase breakdown, funnel, run metrics counters, action feed with filters, plain-language errors panel, replay and JSON log download. Motion is driven strictly by real `RunEvent`s and is reduced-motion aware.
+- **Agent Stage** — command bar, execution loop (`Think → Act → Observe → Evaluate`) with a live chartreuse highlight on the active step/tool, visible **run timer**, browser preview of extracted text with the **action feed directly underneath**, phase breakdown, funnel, run metrics counters, action feed filters, plain-language errors panel, replay and JSON log download. Motion is driven strictly by real `RunEvent`s.
 - **Two hunts** —
   - **Businesses:** OpenStreetMap Nominatim POI search + Overpass fallback with endpoint health/caching, web search over Kenyan own sites, robots-aware page fetching, deterministic contact extraction with source URLs, rule-based presence audit and fit scoring.
   - **Buyers:** public request search across X/Facebook/Reddit/LinkedIn snippets and the open web with freshness ≤ 7 days, English/Kiswahili/Sheng queries, provider/competitor filtering, intent scoring, and `PLATFORM_DM` when no public contact exists. Social pages are never fetched. WhatsApp is paste-in only via **Quick capture**.
@@ -19,7 +19,10 @@ See [`DECISIONS.md`](./DECISIONS.md) for every build-time decision and trade-off
 - **Watches** — saved recurring hunts (daily, twice daily, weekly).
 - **Models & Metrics** — registry, per-role ordered chains (drag/arrow reorder, add/remove, enable/disable), live provider refresh with missing-model warnings and replacements, test-model JSON/tool check, usage meters, live run metrics, provider usage and kill switch.
 - **Digest** — 07:00 EAT daily email (buyers first, top businesses, run health), idempotent per user per local day, skip-if-empty, preview page and manual send.
-- **No artificial run budgets** — run metrics are shown live but do not stop a hunt. A run continues through search, reading, compiling, saving, drafting, critic and finish until it is done; only a real provider failure/timeout or the kill switch can stop it.
+- **Practical stopping rules** — discovery stops after **20 qualified leads** (saved with at least one sourced contact), or safely wraps up discovery after **15 minutes / 200 steps**; the run still completes drafts, critic and finish. Run metrics are visibility only and never hard-stop a run mid-action.
+- **Lead memory & dedupe** — every discovered business/post is logged in `lead_discovery_log` and checked before scraping/searching again alongside saved leads (website domain, name+location, post URL). Repeated hunts skip known results with a visible `Already saved…` event.
+- **Errors & agent health** (`/errors`) — dedicated page grouping recurring errors/warnings into plain-language issues with counts, affected runs, examples, suggested fixes, stopping-rule status and lead memory.
+- **Run timer** — visible live elapsed time on the Agent Stage and replay, plus duration stored/displayed for every run in Runs and Metrics.
 - **Design** — Damson (`#3a1230`) and Vellum (`#f5efdb`) as the main palette with Chartreuse (`#c9f24b`) for primary actions and active-state highlights; full-width content areas and a bold split Damson/Vellum sign-in screen.
 - **Privacy** — hard-coded blocked hosts, robots.txt, public pages only, no logged-in scraping, every contact has `source_url`, user/global suppression list, public `/remove` page, retention pruning and JSON data export/delete.
 
@@ -52,7 +55,7 @@ Open http://localhost:3000, create an account on `/sign-up`, and check **Offer**
 | `pnpm start` | Start the production server |
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | `tsc --noEmit` |
-| `pnpm test` | Vitest unit tests |
+| `pnpm test` | Vitest unit + Neon integration tests |
 | `pnpm db:generate` | Generate Drizzle SQL migrations |
 | `pnpm db:migrate` | Apply migrations |
 | `pnpm db:seed` | Seed catalog/models (idempotent) |
@@ -101,7 +104,7 @@ You can also trigger your own digest from **Digest preview → Send digest now**
 7. **cron-job.org** — set up the two jobs above with the Bearer header and `Africa/Nairobi` timezone.
 8. **Smoke test** — start a "Find businesses" hunt for one town, watch the Stage, open a lead and copy a draft; start "Find buyers" and confirm only seeking-service posts; trigger the digest manually and confirm it arrives.
 
-Local verification performed during the build: `pnpm lint`, `pnpm typecheck`, `pnpm test` (44 tests passing) and `pnpm build` all pass; auth, run creation/events, OpenStreetMap sourcing, lead capture, model API, digest preview/rendering and production start were smoke-tested against the configured Neon database.
+Local verification performed during the build: `pnpm lint`, `pnpm typecheck`, `pnpm test` (46 tests passing) and `pnpm build` all pass; auth, run creation/events, OpenStreetMap sourcing, lead capture, model API, digest preview/rendering and production start were smoke-tested against the configured Neon database.
 
 ## Architecture
 
@@ -134,6 +137,16 @@ Key source folders:
 - `src/lib/digest/` + `src/emails/Digest.tsx` — digest build/render/send.
 - `src/components/stage/` — Agent Stage panels, cursor, animation queue, replay.
 - `src/components/leads/` — results table, drawer/detail, draft tabs, contacts.
+
+## Stopping criteria (recommended)
+
+A good autonomous hunt needs a **quality target** plus a **soft safety cap**, never a hard fail mid-step:
+
+1. **Primary stop — 20 qualified leads.** A qualified lead is saved, deduped and has at least one sourced contact. Once 20 are reached the agent stops discovery and moves straight to drafts, critic and finish. This is the best default: enough volume to review, small enough to draft quickly.
+2. **Soft time cap — 15 minutes.** If discovery is still running, the agent logs a `THOUGHT`, stops looking for new leads, and finishes with what it has. It never discards leads or abandons drafting because of time.
+3. **Safety step cap — 200 steps.** Protection against an unexpected loop; it wraps up like the time cap.
+4. **Reality-based limits stay.** Provider rate limits/429s and free-tier exhaustion still cause model fallback or search-provider fallback because those come from the live services, not from artificial budgets.
+5. **Dedupe memory.** New hunts skip previously saved/logged leads before scraping, so repeated runs get faster instead of repeating work.
 
 ## Safety notes
 

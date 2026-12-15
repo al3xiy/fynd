@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import type { RunStats } from "@/db/schema"
+import { RUN_POLICY } from "@/lib/engine/run-policy"
 
 function useElapsed(startedAt: string | null, running: boolean) {
   const [now, setNow] = useState(() => Date.now())
@@ -53,6 +54,8 @@ export function BudgetMeters({
         <MetricCell label="Tokens" value={stats.tokens.toLocaleString()} />
         <MetricCell label="Leads" value={String(stats.leads)} />
         <MetricCell label="Contacts" value={String(stats.contacts)} />
+        <MetricCell label="Known skipped" value={String(stats.duplicates)} />
+        <MetricCell label="Qualified target" value={`${stats.hasContact}/${RUN_POLICY.qualityLeadTarget}`} />
       </div>
     </section>
   )

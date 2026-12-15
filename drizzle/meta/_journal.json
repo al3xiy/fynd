@@ -8,6 +8,20 @@
       "when": 1797330014144,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797360023127,
+      "tag": "0001_lease_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797360927458,
+      "tag": "0002_lead_discovery_log",
+      "breakpoints": true
     }
   ]
 }

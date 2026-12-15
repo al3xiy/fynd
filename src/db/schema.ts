@@ -285,6 +285,7 @@ export const runs = pgTable(
       coverage: {},
     }),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    leaseId: text("lease_id"),
     nextSeq: integer("next_seq").notNull().default(0),
     stats: jsonb("stats").$type<RunStats>().notNull().default({
       steps: 0,
@@ -380,6 +381,29 @@ export const leads = pgTable(
     uniqueIndex("leads_user_dedupe_idx").on(t.userId, t.dedupeKey),
     index("leads_user_type_idx").on(t.userId, t.type),
     index("leads_run_idx").on(t.runId),
+  ]
+)
+
+export const leadDiscoveryLog = pgTable(
+  "lead_discovery_log",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    dedupeKey: text("dedupe_key").notNull(),
+    name: text("name").notNull(),
+    website: text("website"),
+    locationText: text("location_text").notNull().default(""),
+    sourceKind: text("source_kind").notNull().default("SEARCH"),
+    outcome: text("outcome").notNull().default("DISCOVERED"),
+    runId: text("run_id"),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("lead_discovery_user_dedupe_idx").on(t.userId, t.dedupeKey),
+    index("lead_discovery_user_idx").on(t.userId),
   ]
 )
 

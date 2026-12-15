@@ -9,11 +9,12 @@ import {
   type RunStats,
 } from "@/db/schema"
 import { emit, incrementStats } from "@/lib/engine/events"
-import { acquireLease, releaseLease } from "@/lib/engine/lease"
+import { acquireLease, releaseLease, renewLease } from "@/lib/engine/lease"
 import { isKillSwitchPaused } from "@/lib/engine/budget"
 import { friendlyError } from "@/lib/errors"
 import { runAgentStep } from "@/lib/agent/loop"
 import { ensureUserDefaults } from "@/db/seed"
+import { RUN_POLICY } from "@/lib/engine/run-policy"
 
 export class RunLimitError extends Error {}
 
@@ -84,9 +85,7 @@ export async function createOrAttachRun(
     categories: (input.categories ?? []).map((c) => c.trim()).filter(Boolean),
     focus: input.focus?.trim() || undefined,
     intentKeywords: input.intentKeywords?.filter(Boolean),
-    targetLeads:
-      input.targetLeads ??
-      (mode === "BUYERS" ? 10 : mode === "BOTH" ? 18 : 15),
+    targetLeads: input.targetLeads ?? RUN_POLICY.qualityLeadTarget,
   }
   const [run] = await db
     .insert(runs)
@@ -117,14 +116,15 @@ export async function advanceRun(
 ): Promise<AdvanceResult> {
   const budgetMs = opts.budgetMs ?? 7000
   const maxSteps = opts.maxSteps ?? 8
-  const leased = await acquireLease(runId)
-  if (!leased) {
+  const leaseToken = await acquireLease(runId)
+  if (!leaseToken) {
     const [row] = await db.select({ status: runs.status }).from(runs).where(eq(runs.id, runId)).limit(1)
     return { leased: false, processed: 0, done: row ? row.status === "DONE" || row.status === "FAILED" || row.status === "CANCELLED" : true, status: row?.status ?? "UNKNOWN" }
   }
 
   let done = false
   let processed = 0
+  let leaseLost = false
   let finalStatus = "RUNNING"
   const startedLoop = Date.now()
 
@@ -151,6 +151,11 @@ export async function advanceRun(
     while (true) {
       const [current] = await db.select().from(runs).where(eq(runs.id, runId)).limit(1)
       if (!current) break
+      if (current.leaseId !== leaseToken) {
+        // Another worker took over after this worker stalled. Stop quietly; do not touch its lease.
+        leaseLost = true
+        break
+      }
       if (current.status === "CANCELLED") {
         done = true
         finalStatus = "CANCELLED"
@@ -158,6 +163,44 @@ export async function advanceRun(
       }
       if (processed > 0 && Date.now() - startedLoop >= budgetMs) break
       if (processed >= maxSteps) break
+
+      // Safety stopping rules: stop discovery (never fail the run) once we have enough
+      // qualified leads, or if a very long hunt needs to wrap up and finish drafting.
+      const elapsedMinutes = current.startedAt
+        ? (Date.now() - new Date(current.startedAt).getTime()) / 60_000
+        : 0
+      const discoveryStages = [
+        "plan",
+        "business_osm",
+        "business_search",
+        "business_enrich",
+        "business_save",
+        "intent_search",
+        "intent_analyze",
+        "intent_save",
+      ]
+      const timeSafetyHit = elapsedMinutes >= RUN_POLICY.safetyWallMinutes
+      const stepSafetyHit = cursor.step >= RUN_POLICY.safetyMaxSteps
+      if ((timeSafetyHit || stepSafetyHit) && discoveryStages.includes(cursor.stage)) {
+        const reason = stepSafetyHit
+          ? `step safety cap (${RUN_POLICY.safetyMaxSteps} steps)`
+          : `time safety cap (${RUN_POLICY.safetyWallMinutes} min)`
+        await emit(runId, {
+          phase: "SYSTEM",
+          kind: "THOUGHT",
+          level: "WARN",
+          message: `${reason} reached · wrapping up discovery and finishing drafts`,
+          meta: {
+            reason: stepSafetyHit ? "safety_max_steps" : "safety_wall_time",
+            elapsedMinutes: Math.round(elapsedMinutes * 10) / 10,
+            steps: cursor.step,
+            leads: current.stats.leads,
+          },
+        })
+        cursor = { ...cursor, stage: "drafts_prep" }
+        await db.update(runs).set({ cursor }).where(eq(runs.id, runId))
+        continue
+      }
 
       try {
         const step = await runAgentStep({
@@ -182,6 +225,7 @@ export async function advanceRun(
               status: step.status ?? "DONE",
               finishedAt: new Date(),
               lockedUntil: null,
+              leaseId: null,
             })
             .where(eq(runs.id, runId))
           done = true
@@ -189,6 +233,7 @@ export async function advanceRun(
           break
         }
         await db.update(runs).set({ cursor, status: "RUNNING" }).where(eq(runs.id, runId))
+        await renewLease(runId, leaseToken)
       } catch (err) {
         const message = friendlyError(err, "Something interrupted this step, but the run can continue.")
         const retries = { ...(cursor.retries ?? {}) }
@@ -238,20 +283,21 @@ export async function advanceRun(
       }
     }
 
-    if (!done) {
+    if (!done && !leaseLost) {
       finalStatus = "RUNNING"
-      await db.update(runs).set({ status: "RUNNING", lockedUntil: null }).where(eq(runs.id, runId))
+      await db.update(runs).set({ status: "RUNNING" }).where(eq(runs.id, runId))
     }
+    if (leaseLost) finalStatus = "RUNNING"
     return { leased: true, processed, done, status: finalStatus }
   } finally {
-    if (!done) await releaseLease(runId).catch(() => {})
+    await releaseLease(runId, leaseToken)
   }
 }
 
 export async function cancelRun(runId: string, userId: string) {
   const [updated] = await db
     .update(runs)
-    .set({ status: "CANCELLED", lockedUntil: null, finishedAt: new Date() })
+    .set({ status: "CANCELLED", lockedUntil: null, leaseId: null, finishedAt: new Date() })
     .where(and(eq(runs.id, runId), eq(runs.userId, userId), inArray(runs.status, ["QUEUED", "RUNNING"])))
     .returning({ id: runs.id })
   if (!updated) return false
@@ -302,7 +348,7 @@ export async function retryFailedRun(runId: string, userId: string) {
   if (run.status !== "FAILED" && run.status !== "CANCELLED") return run
   await db
     .update(runs)
-    .set({ status: "QUEUED", error: null, finishedAt: null, lockedUntil: null })
+    .set({ status: "QUEUED", error: null, finishedAt: null, lockedUntil: null, leaseId: null })
     .where(eq(runs.id, runId))
   await emit(runId, {
     phase: "SYSTEM",

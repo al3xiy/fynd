@@ -1,13 +1,19 @@
-import { and, eq, or, isNull, lt, sql } from "drizzle-orm"
+import { and, eq, isNull, lt, or, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { runs } from "@/db/schema"
+import { createId } from "@paralleldrive/cuid2"
 
-const LEASE_MINUTES = 5
+const LEASE_MINUTES = 15
 
-export async function acquireLease(runId: string): Promise<boolean> {
+/** Returns an ownership token when the lease was acquired, otherwise null. */
+export async function acquireLease(runId: string): Promise<string | null> {
+  const token = createId()
   const updated = await db
     .update(runs)
-    .set({ lockedUntil: sql`now() + interval '5 minutes'` })
+    .set({
+      lockedUntil: sql`now() + interval '15 minutes'`,
+      leaseId: token,
+    })
     .where(
       and(
         eq(runs.id, runId),
@@ -15,18 +21,24 @@ export async function acquireLease(runId: string): Promise<boolean> {
       )
     )
     .returning({ id: runs.id })
-  return updated.length > 0
+  return updated.length > 0 ? token : null
 }
 
-export async function releaseLease(runId: string) {
-  await db.update(runs).set({ lockedUntil: null }).where(eq(runs.id, runId))
-}
-
-export async function renewLease(runId: string) {
+/** Only clears the lease if this worker still owns the current token. */
+export async function releaseLease(runId: string, token: string) {
   await db
     .update(runs)
-    .set({ lockedUntil: sql`now() + interval '5 minutes'` })
-    .where(eq(runs.id, runId))
+    .set({ lockedUntil: null, leaseId: null })
+    .where(and(eq(runs.id, runId), eq(runs.leaseId, token)))
+    .catch(() => {})
+}
+
+export async function renewLease(runId: string, token: string) {
+  await db
+    .update(runs)
+    .set({ lockedUntil: sql`now() + interval '15 minutes'` })
+    .where(and(eq(runs.id, runId), eq(runs.leaseId, token)))
+    .catch(() => {})
 }
 
 export { LEASE_MINUTES }

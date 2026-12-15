@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
+  AlertTriangleIcon,
   BellPlusIcon,
   BriefcaseIcon,
   ChevronLeftIcon,
@@ -52,6 +53,7 @@ const NAV: NavItem[] = [
   { href: "/", label: "Agent", icon: SparklesIcon },
   { href: "/leads", label: "Leads", icon: ListChecksIcon },
   { href: "/runs", label: "Runs", icon: HistoryIcon },
+  { href: "/errors", label: "Errors", icon: AlertTriangleIcon },
   { href: "/watches", label: "Watches", icon: BellPlusIcon },
   { href: "/offer", label: "Offer", icon: BriefcaseIcon },
   {
@@ -70,6 +72,7 @@ const BREADCRUMBS: Record<string, string> = {
   "/": "Agent",
   "/leads": "Leads",
   "/runs": "Runs",
+  "/errors": "Errors",
   "/watches": "Watches",
   "/offer": "Offer",
   "/settings": "Settings",

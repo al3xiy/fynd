@@ -17,9 +17,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     run: {
       id: run.id,
       status: run.status,
+      mode: run.mode,
+      params: run.params,
       stats: run.stats,
       cursor: run.cursor,
       error: run.error,
+      startedAt: run.startedAt,
       finishedAt: run.finishedAt,
     },
   })

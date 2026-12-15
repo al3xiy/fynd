@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
-import { formatDateTime } from "@/lib/time"
+import { formatDateTime, formatDuration } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import type { RunStats } from "@/db/schema"
 
@@ -54,7 +54,7 @@ function runDuration(run: MetricsResponse["recentRuns"][number]) {
   const end = run.finishedAt ? new Date(run.finishedAt).getTime() : Date.now()
   const start = new Date(run.startedAt).getTime()
   const sec = Math.max(0, Math.floor((end - start) / 1000))
-  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`
+  return formatDuration(sec)
 }
 
 export function LimitsClient() {
@@ -86,7 +86,7 @@ export function LimitsClient() {
   return (
     <PageContainer
       title="Metrics"
-      description="Live counters for runs, models and search providers. There are no configured run budgets — a hunt finishes every step and only stops when it is done or a real provider fails."
+      description="Live counters for runs, models and search providers. A hunt stops discovery after 20 qualified leads (or safely wraps up after 15 minutes / 200 steps) and always finishes save, drafts, critic and finish."
       actions={
         <Button variant="outline" size="sm" className="border-hairline" asChild>
           <Link href="/settings/models">
@@ -152,7 +152,7 @@ export function LimitsClient() {
             <CardHeader>
               <CardTitle className="font-serif text-xl font-light">Recent run metrics</CardTitle>
               <p className="text-xs text-ink-3">
-                Every run continues until its final draft and finish step. These counters are for visibility only.
+                Stopping rules: 20 qualified leads with sourced contacts, or a soft safety wrap-up at 15 minutes / 200 steps. Every run still finishes drafts, critic and finish. Counters are for visibility only.
               </p>
             </CardHeader>
             <CardContent className="space-y-3">

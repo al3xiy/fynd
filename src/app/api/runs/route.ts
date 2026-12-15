@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { getApiUser } from "@/lib/auth"
-import { advanceRun, createOrAttachRun, listRunsForUser, RunLimitError } from "@/lib/engine/run"
+import { advanceRun, createOrAttachRun, getRunForUser, listRunsForUser, RunLimitError } from "@/lib/engine/run"
 import { scheduleAdvance } from "@/lib/engine/after"
 import { getRunEventsForRun } from "@/lib/engine/events"
 import { isKillSwitchPaused } from "@/lib/engine/budget"
@@ -43,8 +43,9 @@ export async function POST(request: Request) {
       // run stays queued; cron tick or browser poke will retry
     }
     if (!result || (!result.done && result.status === "RUNNING")) scheduleAdvance(run.id)
+    const freshRun = (await getRunForUser(run.id, user.id)) ?? run
     const events = await getRunEventsForRun(run.id, 0)
-    return NextResponse.json({ run, attached, events, advance: result })
+    return NextResponse.json({ run: freshRun, attached, events, advance: result })
   } catch (err) {
     if (err instanceof RunLimitError) {
       return NextResponse.json({ error: err.message }, { status: 429 })

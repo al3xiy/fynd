@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { LoopDiagram } from "@/components/stage/LoopDiagram"
+import { RunTimer } from "@/components/stage/RunTimer"
 import { BrowserPreview } from "@/components/stage/BrowserPreview"
 import { PhaseBreakdown, Funnel } from "@/components/stage/PhaseBreakdown"
 import { BudgetMeters } from "@/components/stage/BudgetMeters"
@@ -139,6 +140,7 @@ export function StageView({
           </Badge>
           <span>{run.mode === "BOTH" ? "Businesses + buyers" : run.mode === "BUYERS" ? "Buyers" : "Businesses"}</span>
           {run.params.locations?.length ? <span>· {run.params.locations.join(", ")}</span> : null}
+          <RunTimer startedAt={run.startedAt} finishedAt={run.finishedAt} running={active} />
         </div>
         <div className="flex items-center gap-2">
           {topExtra}
@@ -182,13 +184,13 @@ export function StageView({
           />
           <CurrentThought events={events} liveEvent={liveEvent} reduced={motionReduced || reduced} />
           <BrowserPreview events={events} liveEvent={liveEvent} />
+          <ActionFeed events={events} liveEvent={liveEvent} />
           <LeadsPreview events={events} />
         </div>
         <div className="min-w-0 space-y-5">
           <PhaseBreakdown events={events} liveEvent={liveEvent} status={run.status} />
           <Funnel stats={run.stats} />
           <BudgetMeters stats={run.stats} startedAt={run.startedAt} running={active} />
-          <ActionFeed events={events} liveEvent={liveEvent} />
           <ErrorList events={events} onRetry={onRetry} replay={replay} />
         </div>
       </div>
