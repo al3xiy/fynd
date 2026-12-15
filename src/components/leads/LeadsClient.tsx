@@ -1,0 +1,467 @@
+/* eslint-disable react-hooks/set-state-in-effect */
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
+import {
+  DownloadIcon,
+  FilterXIcon,
+  Loader2Icon,
+  MessageSquarePlusIcon,
+  SearchIcon,
+  SkipForwardIcon,
+  SparklesIcon,
+} from "lucide-react"
+import { PageContainer } from "@/components/shell/PageContainer"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Skeleton } from "@/components/ui/skeleton"
+import { contactIcon, contactKindLabel } from "@/components/leads/ContactList"
+import { LeadDrawer } from "@/components/leads/LeadDrawer"
+import { formatShortDate } from "@/lib/time"
+import { useUIStore } from "@/lib/store/ui"
+import type { LeadListDTO } from "@/components/leads/types"
+
+type FilterState = {
+  search: string
+  status: string
+  location: string
+  category: string
+  runId: string
+  date: string
+  hasEmail: boolean
+  hasWhatsapp: boolean
+  noWebsite: boolean
+}
+
+const EMPTY_FILTERS: FilterState = {
+  search: "",
+  status: "all",
+  location: "",
+  category: "",
+  runId: "all",
+  date: "all",
+  hasEmail: false,
+  hasWhatsapp: false,
+  noWebsite: false,
+}
+
+const STATUS_CLASS: Record<string, string> = {
+  NEW: "border-hairline text-ink-2",
+  DRAFTED: "border-brand/25 bg-brand/5 text-brand",
+  CONTACTED: "border-info/25 text-info",
+  REPLIED: "border-ok/25 text-ok",
+  WON: "border-ok/40 bg-ok/5 text-ok",
+  SKIP: "border-hairline text-ink-3",
+}
+
+function buildParams(type: "BUSINESS" | "INTENT", filters: FilterState) {
+  const p = new URLSearchParams()
+  p.set("type", type)
+  if (filters.search.trim()) p.set("search", filters.search.trim())
+  if (filters.status !== "all") p.set("status", filters.status)
+  if (filters.location.trim()) p.set("location", filters.location.trim())
+  if (filters.category.trim()) p.set("category", filters.category.trim())
+  if (filters.runId !== "all") p.set("runId", filters.runId)
+  if (filters.hasEmail) p.set("hasEmail", "1")
+  if (filters.hasWhatsapp) p.set("hasWhatsapp", "1")
+  if (filters.noWebsite) p.set("noWebsite", "1")
+  if (filters.date !== "all") {
+    const days = filters.date === "24h" ? 1 : filters.date === "7d" ? 7 : 30
+    p.set("from", new Date(Date.now() - days * 86400_000).toISOString())
+  }
+  return p
+}
+
+function ContactIcons({ lead }: { lead: LeadListDTO }) {
+  const groups = useMemo(() => {
+    const map = new Map<string, string[]>()
+    for (const c of lead.contacts) {
+      const arr = map.get(c.kind) ?? []
+      arr.push(c.normalized)
+      map.set(c.kind, arr)
+    }
+    return map
+  }, [lead.contacts])
+  const kinds = [...groups.keys()].filter((k) => ["EMAIL", "PHONE", "WHATSAPP", "WEBSITE"].includes(k))
+  if (kinds.length === 0) return <span className="text-xs text-ink-3">none found</span>
+  return (
+    <div className="flex items-center gap-1.5">
+      {kinds.map((kind) => (
+        <Tooltip key={kind}>
+          <TooltipTrigger asChild>
+            <span className="inline-flex size-6 items-center justify-center rounded-full border border-hairline bg-white text-ink-2">
+              {contactIcon(kind)}
+              <span className="sr-only">{contactKindLabel(kind)}</span>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            <div className="space-y-0.5">
+              <div className="font-medium capitalize">{contactKindLabel(kind)}</div>
+              {groups.get(kind)?.slice(0, 3).map((v) => (
+                <div key={v} className="mono text-[11px] text-ink-3">
+                  {v}
+                </div>
+              ))}
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      ))}
+    </div>
+  )
+}
+
+export function LeadsClient() {
+  const searchParams = useSearchParams()
+  const queryClient = useQueryClient()
+  const setQuickCaptureOpen = useUIStore((s) => s.setQuickCaptureOpen)
+  const [type, setType] = useState<"BUSINESS" | "INTENT">("BUSINESS")
+  const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(searchParams.get("lead"))
+  const [bulkBusy, setBulkBusy] = useState(false)
+
+  useEffect(() => {
+    const id = searchParams.get("lead")
+    if (id) setSelectedLeadId(id)
+  }, [searchParams])
+
+  const params = useMemo(() => buildParams(type, filters), [type, filters])
+  const { data, isLoading, isError, refetch } = useQuery<{ leads: LeadListDTO[] }>({
+    queryKey: ["leads", params.toString()],
+    queryFn: async () => {
+      const res = await fetch(`/api/leads?${params.toString()}`)
+      if (!res.ok) throw new Error("Could not load leads")
+      return res.json()
+    },
+  })
+  const { data: runsData } = useQuery<{ runs: Array<{ id: string; mode: string; createdAt: string }> }>({
+    queryKey: ["runs"],
+    queryFn: async () => {
+      const res = await fetch("/api/runs")
+      if (!res.ok) return { runs: [] }
+      return res.json()
+    },
+  })
+
+  const leads = data?.leads ?? []
+  const allSelected = leads.length > 0 && leads.every((l) => selected.has(l.id))
+  const selectedCount = [...selected].filter((id) => leads.some((l) => l.id === id)).length
+
+  function updateFilter(patch: Partial<FilterState>) {
+    setFilters((f) => ({ ...f, ...patch }))
+    setSelected(new Set())
+  }
+
+  function toggleSelectAll() {
+    if (allSelected) setSelected(new Set())
+    else setSelected(new Set(leads.map((l) => l.id)))
+  }
+
+  function toggleRow(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  async function bulk(action: "draft" | "skip") {
+    const ids = [...selected].filter((id) => leads.some((l) => l.id === id))
+    if (ids.length === 0) return
+    if (action === "draft" && ids.length > 12) {
+      toast.error("Select up to 12 leads at a time for batch drafting.")
+      return
+    }
+    setBulkBusy(true)
+    try {
+      const res = await fetch("/api/leads/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ids }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        toast.error(json.error ?? "Bulk action failed.")
+        return
+      }
+      toast.success(
+        action === "draft"
+          ? `Drafted ${json.ok} lead${json.ok === 1 ? "" : "s"}${json.failed ? ` · ${json.failed} failed` : ""}.`
+          : `Marked ${json.ok} lead${json.ok === 1 ? "" : "s"} skipped.`
+      )
+      setSelected(new Set())
+      await queryClient.invalidateQueries({ queryKey: ["leads"] })
+    } catch {
+      toast.error("Network error during bulk action.")
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  function exportCsv() {
+    const p = buildParams(type, filters)
+    window.location.href = `/api/leads/export?${p.toString()}`
+  }
+
+  const hasFilters =
+    filters.search ||
+    filters.status !== "all" ||
+    filters.location ||
+    filters.category ||
+    filters.runId !== "all" ||
+    filters.date !== "all" ||
+    filters.hasEmail ||
+    filters.hasWhatsapp ||
+    filters.noWebsite
+
+  return (
+    <PageContainer
+      title="Leads"
+      description="Businesses you can help and people publicly asking for services. Every contact carries its source; suppressed leads stay hidden."
+      actions={
+        <>
+          <Button variant="outline" size="sm" className="border-hairline" onClick={() => setQuickCaptureOpen(true)}>
+            <MessageSquarePlusIcon strokeWidth={1.25} className="size-3.5" /> Quick capture
+          </Button>
+          <Button variant="outline" size="sm" className="border-hairline" onClick={exportCsv}>
+            <DownloadIcon strokeWidth={1.25} className="size-3.5" /> Export CSV
+          </Button>
+        </>
+      }
+    >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          value={type}
+          onValueChange={(v) => {
+            setType(v as "BUSINESS" | "INTENT")
+            setSelected(new Set())
+          }}
+        >
+          <TabsList>
+            <TabsTrigger value="BUSINESS">Businesses</TabsTrigger>
+            <TabsTrigger value="INTENT">Buyers</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <span className="mono text-[11px] text-ink-3">
+          {isLoading ? "loading…" : `${leads.length} lead${leads.length === 1 ? "" : "s"}`}
+        </span>
+      </div>
+
+      <div className="mb-5 space-y-3 rounded-xl border border-hairline bg-white p-3.5">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex-1">
+            <SearchIcon strokeWidth={1.25} className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-ink-3" />
+            <Input
+              value={filters.search}
+              onChange={(e) => updateFilter({ search: e.target.value })}
+              placeholder="Search name, category, location, reason…"
+              className="pl-8"
+              aria-label="Search leads"
+            />
+          </div>
+          <Select value={filters.status} onValueChange={(v) => updateFilter({ status: v })}>
+            <SelectTrigger className="w-full sm:w-36" aria-label="Status filter">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              {["NEW", "DRAFTED", "CONTACTED", "REPLIED", "WON", "SKIP"].map((s) => (
+                <SelectItem key={s} value={s}>
+                  {s.charAt(0) + s.slice(1).toLowerCase()}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={filters.date} onValueChange={(v) => updateFilter({ date: v })}>
+            <SelectTrigger className="w-full sm:w-32" aria-label="Date filter">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any date</SelectItem>
+              <SelectItem value="24h">Last 24h</SelectItem>
+              <SelectItem value="7d">Last 7 days</SelectItem>
+              <SelectItem value="30d">Last 30 days</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            value={filters.location}
+            onChange={(e) => updateFilter({ location: e.target.value })}
+            placeholder="Location (e.g. Nakuru)"
+            className="w-full sm:w-44"
+            aria-label="Location filter"
+          />
+          <Input
+            value={filters.category}
+            onChange={(e) => updateFilter({ category: e.target.value })}
+            placeholder="Category"
+            className="w-full sm:w-40"
+            aria-label="Category filter"
+          />
+          <Select value={filters.runId} onValueChange={(v) => updateFilter({ runId: v })}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Run filter">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All runs</SelectItem>
+              {(runsData?.runs ?? []).map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {r.mode.toLowerCase()} · {formatShortDate(r.createdAt)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-ink-2">
+            <Checkbox checked={filters.hasEmail} onCheckedChange={(v) => updateFilter({ hasEmail: Boolean(v) })} />
+            Has email
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-ink-2">
+            <Checkbox checked={filters.hasWhatsapp} onCheckedChange={(v) => updateFilter({ hasWhatsapp: Boolean(v) })} />
+            Has WhatsApp
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-ink-2">
+            <Checkbox checked={filters.noWebsite} onCheckedChange={(v) => updateFilter({ noWebsite: Boolean(v) })} />
+            No website
+          </label>
+          {hasFilters && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="text-ink-3"
+              onClick={() => {
+                setFilters(EMPTY_FILTERS)
+                setSelected(new Set())
+              }}
+            >
+              <FilterXIcon strokeWidth={1.25} className="size-3.5" /> Clear
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {selectedCount > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/20 bg-brand/5 px-3.5 py-2">
+          <span className="text-sm text-ink-2">{selectedCount} selected</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="xs" onClick={() => bulk("draft")} disabled={bulkBusy}>
+              {bulkBusy ? <Loader2Icon className="size-3 animate-spin" /> : <SparklesIcon strokeWidth={1.25} className="size-3" />}
+              Draft messages
+            </Button>
+            <Button size="xs" variant="outline" className="border-hairline" onClick={() => bulk("skip")} disabled={bulkBusy}>
+              <SkipForwardIcon strokeWidth={1.25} className="size-3" /> Mark skipped
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="space-y-2 rounded-xl border border-hairline p-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </div>
+      ) : isError ? (
+        <div className="rounded-xl border border-hairline px-6 py-12 text-center">
+          <p className="text-sm text-ink-2">Could not load leads.</p>
+          <Button variant="outline" size="sm" className="mt-3 border-hairline" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : leads.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-hairline px-6 py-16 text-center">
+          <p className="font-serif text-2xl font-light text-ink-2">
+            {hasFilters ? "No leads match these filters." : type === "BUSINESS" ? "No businesses found yet." : "No buyers found yet."}
+          </p>
+          <p className="mt-2 text-sm text-ink-3">
+            {hasFilters
+              ? "Try clearing a filter or broadening the location."
+              : "Start a hunt on the Agent stage, or capture a WhatsApp message you received."}
+          </p>
+          {!hasFilters && (
+            <Button asChild variant="outline" size="sm" className="mt-5 border-hairline">
+              <Link href="/">Open Agent stage</Link>
+            </Button>
+          )}
+        </div>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-8">
+                <Checkbox
+                  checked={allSelected}
+                  onCheckedChange={toggleSelectAll}
+                  aria-label="Select all leads"
+                />
+              </TableHead>
+              <TableHead>Lead</TableHead>
+              <TableHead>Location</TableHead>
+              <TableHead>Contacts</TableHead>
+              <TableHead>Score</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Found</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {leads.map((lead) => (
+              <TableRow
+                key={lead.id}
+                className="cursor-pointer hover:bg-wash/70"
+                onClick={() => setSelectedLeadId(lead.id)}
+              >
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <Checkbox
+                    checked={selected.has(lead.id)}
+                    onCheckedChange={() => toggleRow(lead.id)}
+                    aria-label={`Select ${lead.name}`}
+                  />
+                </TableCell>
+                <TableCell className="max-w-[280px]">
+                  <div className="truncate font-normal text-ink">{lead.name}</div>
+                  <div className="truncate text-xs text-ink-3">{lead.category || "—"}</div>
+                </TableCell>
+                <TableCell className="text-sm text-ink-2">{lead.locationText || "Kenya"}</TableCell>
+                <TableCell>
+                  <ContactIcons lead={lead} />
+                </TableCell>
+                <TableCell>
+                  <span className="mono text-xs text-ink-2">
+                    {lead.type === "INTENT" ? `intent ${lead.intentScore}` : `fit ${lead.fitScore}`}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline" className={`text-[10px] uppercase tracking-wider ${STATUS_CLASS[lead.status] ?? ""}`}>
+                    {lead.status.toLowerCase()}
+                  </Badge>
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-xs text-ink-3">
+                  {formatShortDate(lead.firstSeenAt)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+
+      <LeadDrawer
+        leadId={selectedLeadId}
+        onClose={() => {
+          setSelectedLeadId(null)
+          void queryClient.invalidateQueries({ queryKey: ["leads"] })
+        }}
+      />
+    </PageContainer>
+  )
+}

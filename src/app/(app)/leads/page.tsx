@@ -1,0 +1,21 @@
+import { Suspense } from "react"
+import { LeadsClient } from "@/components/leads/LeadsClient"
+import { Skeleton } from "@/components/ui/skeleton"
+
+export const metadata = { title: "Leads" }
+
+export default function LeadsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-5xl space-y-4 px-6 py-14">
+          <Skeleton className="h-8 w-40" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      }
+    >
+      <LeadsClient />
+    </Suspense>
+  )
+}

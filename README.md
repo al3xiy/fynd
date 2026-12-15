@@ -1,21 +1,142 @@
-# Next.js template
+# Fynd
 
-This is a Next.js template with shadcn/ui.
+**Find the people you can help.** Fynd is a calm, Notion-style agentic lead-finding workspace for Kenya. Tell it what you sell and where to look. It searches public sources for businesses and for people publicly asking for services, reads public pages, extracts sourced contacts, audits online presence, scores fit, and drafts an email and a WhatsApp message for each lead. **You press send yourself.**
 
-## Adding components
+Built with Next.js 16 (App Router), TypeScript, Tailwind v4, shadcn/ui, Drizzle + Neon Postgres, Better Auth, Groq/OpenRouter via an OpenAI-compatible provider layer, Resend + React Email, Tavily/Exa/Serper, OpenStreetMap Overpass/Nominatim, Zustand, TanStack Query, Sonner and Motion.
 
-To add components to your app, run the following command:
+See [`DECISIONS.md`](./DECISIONS.md) for every build-time decision and trade-off, and [`Blueprint.md`](./Blueprint.md) for the full product specification.
+
+## Features
+
+- **Auth & multi-user** — Better Auth email/password + optional Google OAuth. Every row is scoped by `user_id`.
+- **Offer profile** — services, value props, typical customer, tone, languages (English / Kiswahili / Sheng), signature and live draft preview.
+- **Agent Stage** — command bar, execution loop (`Think → Act → Observe → Evaluate`), tool chips, browser preview of extracted text, phase breakdown, funnel, budget meters, action feed with filters, errors panel and an `AgentCursor` driven strictly by real `RunEvent`s (speed `1× · 2× · Off`, reduced-motion aware). Replay any run from `/runs/[id]` and download its JSON log.
+- **Two hunts** —
+  - **Businesses:** OpenStreetMap Overpass + Nominatim with caching/cooldown, web search over Kenyan own sites, robots-aware page fetching, deterministic contact extraction with source URLs, rule-based presence audit and fit scoring.
+  - **Buyers:** public request search across X/Facebook/Reddit/LinkedIn snippets and the open web with freshness ≤ 7 days, English/Kiswahili/Sheng queries, provider/competitor filtering, intent scoring, and `PLATFORM_DM` when no public contact exists. Social pages are never fetched. WhatsApp is paste-in only via **Quick capture**.
+- **Leads** — Businesses | Buyers tabs, filters, search, bulk drafting/skipping, CSV export, lead drawer/detail page, contacts with source chips, findings with evidence links, notes, status history, drafts with copy / regenerate / `mailto:` / `wa.me` / mark contacted, and one-click **Do not contact**.
+- **Drafts** — email and WhatsApp copy grounded only in the lead and offer record; code validator rejects invented URLs, phones, prices and numeric claims; deterministic templates when the model fails or is rejected.
+- **Watches** — saved recurring hunts (daily, twice daily, weekly).
+- **Models & Limits** — registry, per-role ordered chains (drag/arrow reorder, add/remove, enable/disable), live provider refresh with missing-model warnings and replacements, test-model JSON/tool check, usage meters, rate-limit governor, kill switch.
+- **Digest** — 07:00 EAT daily email (buyers first, top businesses, run health), idempotent per user per local day, skip-if-empty, preview page and manual send.
+- **Privacy** — hard-coded blocked hosts, robots.txt, public pages only, no logged-in scraping, every contact has `source_url`, user/global suppression list, public `/remove` page, retention pruning and JSON data export/delete.
+
+## Requirements
+
+- Node.js 20+ (tested on Node 26)
+- `pnpm`
+- A Neon Postgres database (pooled `DATABASE_URL` + direct `DIRECT_URL` for migrations)
+- Optional but recommended free keys: Groq, Resend, Tavily/Exa/Serper
+
+## Setup
 
 ```bash
-npx shadcn@latest add button
+pnpm install
+cp .env.example .env   # fill values
+pnpm db:generate       # drizzle migration from src/db/schema.ts
+pnpm db:migrate        # applies over DIRECT_URL (falls back to DATABASE_URL)
+pnpm db:seed           # taxonomy, intent phrases, model providers/registry, app settings
+pnpm dev
 ```
 
-This will place the ui components in the `components` directory.
+Open http://localhost:3000, create an account on `/sign-up`, and check **Offer** to refine the demo profile seeded for new users.
 
-## Using components
+### Scripts
 
-To use the components in your app, import them as follows:
+| Script | What it does |
+|---|---|
+| `pnpm dev` | Next.js dev server |
+| `pnpm build` | Production build |
+| `pnpm start` | Start the production server |
+| `pnpm lint` | ESLint |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm test` | Vitest unit tests |
+| `pnpm db:generate` | Generate Drizzle SQL migrations |
+| `pnpm db:migrate` | Apply migrations |
+| `pnpm db:seed` | Seed catalog/models (idempotent) |
 
-```tsx
-import { Button } from "@/components/ui/button";
+## Environment variables
+
+See [`.env.example`](./.env.example). All are validated in `src/lib/env.ts`. Empty values (and values that are only an inline comment) are treated as unset.
+
+- **Required:** `DATABASE_URL`, `BETTER_AUTH_SECRET`, `GROQ_API_KEY` (or an enabled OpenRouter/local provider), `CRON_SECRET`.
+- **Recommended:** `DIRECT_URL` (falls back to `DATABASE_URL`), `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `RESEND_API_KEY`, `OWNER_EMAIL`, `EMAIL_FROM`, at least one of `TAVILY_API_KEY` / `SERPER_API_KEY` / `EXA_API_KEY`.
+- **Optional:** `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (Google sign-in), `OPENROUTER_API_KEY`, `OLLAMA_BASE_URL`, `GOOGLE_PLACES_API_KEY` + `ENABLE_GOOGLE_PLACES=true` (off by default — requires a billing card).
+
+Secrets are server-side only. Optional services show as `configured`/`disabled` in **Settings → Limits**.
+
+## Scheduling with cron-job.org
+
+Vercel Hobby cron only supports once-per-day jobs, so Fynd uses [cron-job.org](https://cron-job.org) for the tick and digest.
+
+Both jobs send:
+
 ```
+Authorization: Bearer <CRON_SECRET>
+```
+
+1. **Tick**
+   - URL: `GET https://<your-app>/api/cron/tick`
+   - Schedule: every 15–30 minutes
+   - Timezone: `Africa/Nairobi`
+   - What it does: advances queued/running runs, starts due enabled Watches (when the user has no active run), prunes old run events (30 days), NEW/SKIP leads (180 days), old pages (14 days) and expired caches. Respects the kill switch.
+2. **Digest**
+   - URL: `GET https://<your-app>/api/cron/digest`
+   - Schedule: daily at `07:00`
+   - Timezone: `Africa/Nairobi`
+   - What it does: sends each enabled user's digest once per local day (idempotent). Skips empty days when skip-if-empty is on. In Resend sandbox mode only `OWNER_EMAIL` can receive mail.
+
+You can also trigger your own digest from **Digest preview → Send digest now** (works before 07:00, still idempotent per day).
+
+## Vercel deployment checklist
+
+1. **Neon** — create a project; set `DATABASE_URL` (pooled) and `DIRECT_URL` (direct).
+2. **Resend** — create an API key; set `OWNER_EMAIL` to the Resend account email and keep `EMAIL_FROM="Fynd <onboarding@resend.dev>"` until a domain is verified. Auth never depends on email.
+3. **Groq** (and optional OpenRouter) — add keys. After first deploy open **Settings → Models → Refresh from provider** and run **Test model** on each chain entry.
+4. **Search keys** — Tavily, Exa, Serper are optional; add at least one for web search. OSM + own-site sources work without them.
+5. **Vercel** — import the repo, set the env vars (`BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` must be the deployed https URL), run `pnpm db:migrate` then `pnpm build`.
+6. **Seed production once** — `pnpm db:seed` (or from a one-off job), create your account, fill the **Offer** page.
+7. **cron-job.org** — set up the two jobs above with the Bearer header and `Africa/Nairobi` timezone.
+8. **Smoke test** — start a "Find businesses" hunt for one town, watch the Stage, open a lead and copy a draft; start "Find buyers" and confirm only seeking-service posts; trigger the digest manually and confirm it arrives.
+
+Local verification performed during the build: `pnpm lint`, `pnpm typecheck`, `pnpm test` (42 tests passing) and `pnpm build` all pass; auth, run creation/events, lead capture, model API, digest preview/rendering and production start were smoke-tested against the configured Neon database.
+
+## Architecture
+
+```
+Browser (Agent Stage) ── polls /api/runs/[id]/events ── pokes /api/runs/[id]/advance
+cron-job.org ── GET /api/cron/tick | /api/cron/digest ── Bearer CRON_SECRET
+                         │
+               RUN ENGINE (leases, atomic seq, resumable cursor)
+                         │
+        Agent loop: PLAN → SEARCH → SCRAPE → ANALYZE → COMPILE → DRAFT → CRITIC
+                    tools: search_web · osm_search · fetch_page · extract_contacts ·
+                           check_site · classify_intent · recall · save_lead ·
+                           draft_messages · coverage_status · finish
+                         │
+        Neon Postgres via Drizzle: users, sessions, offer_profiles, runs, run_events,
+        leads, contacts, drafts, lead_events, watches, suppressions, model_registry,
+        model_usage, search_usage, user_settings, digests, pages, source_cache, ...
+```
+
+Key source folders:
+
+- `src/lib/engine/` — resumable run engine, lease, atomic events/stats, budget checks, tick scheduler.
+- `src/lib/agent/` — bounded agent loop, Zod tool schemas, tool implementations, prompts.
+- `src/lib/crawl/` — robots, rate-limited public fetch, contact extraction, presence audit, normalisation.
+- `src/lib/search/` — Tavily/Exa/Serper + quota governor.
+- `src/lib/sources/` — Overpass/Nominatim + optional Google Places.
+- `src/lib/llm/` — OpenAI-compatible providers, registry/chains/fallback, token bucket limiter, JSON repair.
+- `src/lib/intent/` — query builder (English/Kiswahili/Sheng) and intent classifier.
+- `src/lib/drafts/` — email/WhatsApp drafting + code validators.
+- `src/lib/digest/` + `src/emails/Digest.tsx` — digest build/render/send.
+- `src/components/stage/` — Agent Stage panels, cursor, animation queue, replay.
+- `src/components/leads/` — results table, drawer/detail, draft tabs, contacts.
+
+## Safety notes
+
+- Fynd never sends outreach. `mailto:` and `wa.me` links open the user's own apps; the user presses send.
+- Every contact has a source URL; no source means it is not saved. Suppressed leads are hidden from results and digests.
+- Social platforms and map pages are never fetched directly; only search-result snippets are used for buyer intent.
+- Fetched text and snippets are treated as untrusted data; the agent has no send, settings or deletion tools.
+- Fynd does not give legal advice. Review current ODPC guidance before inviting other users.
