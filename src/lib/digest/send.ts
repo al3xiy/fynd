@@ -61,6 +61,10 @@ export async function sendDigestForUser(
   if (!built) return { userId, localDate, status: "FAILED", leadCount: 0, error: "User not found" }
   const { data, userEmail, digestSkipIfEmpty } = built
 
+  const isSandbox = /onboarding@resend\.dev/i.test(env.EMAIL_FROM)
+  const recipient = isSandbox ? env.OWNER_EMAIL : userEmail
+  const reportData = data as unknown as Record<string, unknown>
+
   if (data.leadCount === 0 && digestSkipIfEmpty) {
     await db
       .insert(digests)
@@ -70,6 +74,8 @@ export async function sendDigestForUser(
         localDate,
         leadCount: 0,
         status: "SKIPPED",
+        reportData,
+        recipient: null,
       })
       .onConflictDoNothing()
     return { userId, localDate, status: "SKIPPED", leadCount: 0 }
@@ -84,13 +90,13 @@ export async function sendDigestForUser(
       localDate,
       leadCount: data.leadCount,
       status: "FAILED",
+      reportData,
+      recipient: null,
     })
     .onConflictDoNothing()
     .returning()
   if (!claimed) return { userId, localDate, status: "EXISTS", leadCount: data.leadCount }
 
-  const isSandbox = /onboarding@resend\.dev/i.test(env.EMAIL_FROM)
-  const recipient = isSandbox ? env.OWNER_EMAIL : userEmail
   if (isSandbox && userEmail.toLowerCase() !== env.OWNER_EMAIL.toLowerCase()) {
     await db.update(digests).set({ status: "SKIPPED" }).where(eq(digests.id, claimed.id))
     return {
@@ -125,7 +131,7 @@ export async function sendDigestForUser(
     }
     await db
       .update(digests)
-      .set({ status: "SENT", resendId: sent?.id ?? null, sentAt: now })
+      .set({ status: "SENT", resendId: sent?.id ?? null, sentAt: now, recipient })
       .where(eq(digests.id, claimed.id))
     return {
       userId,

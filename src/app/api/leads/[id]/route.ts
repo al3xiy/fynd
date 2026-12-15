@@ -50,3 +50,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const detail = await getLeadDetail(user.id, id)
   return NextResponse.json({ lead: detail })
 }
+
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const user = await getApiUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const { id } = await params
+  const [deleted] = await db
+    .delete(leads)
+    .where(and(eq(leads.id, id), eq(leads.userId, user.id)))
+    .returning({ id: leads.id })
+  if (!deleted) return NextResponse.json({ error: "Lead not found" }, { status: 404 })
+  return NextResponse.json({ ok: true, id: deleted.id })
+}

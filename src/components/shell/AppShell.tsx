@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation"
 import {
   AlertTriangleIcon,
   BellPlusIcon,
+  FileTextIcon,
   BriefcaseIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -54,6 +55,7 @@ const NAV: NavItem[] = [
   { href: "/", label: "Agent", icon: SparklesIcon },
   { href: "/leads", label: "Leads", icon: ListChecksIcon },
   { href: "/runs", label: "Runs", icon: HistoryIcon },
+  { href: "/reports", label: "Reports", icon: FileTextIcon },
   { href: "/errors", label: "Errors", icon: AlertTriangleIcon },
   { href: "/watches", label: "Watches", icon: BellPlusIcon },
   { href: "/offer", label: "Offer", icon: BriefcaseIcon },
@@ -73,6 +75,7 @@ const BREADCRUMBS: Record<string, string> = {
   "/": "Agent",
   "/leads": "Leads",
   "/runs": "Runs",
+  "/reports": "Reports",
   "/errors": "Errors",
   "/watches": "Watches",
   "/offer": "Offer",
@@ -85,6 +88,7 @@ const BREADCRUMBS: Record<string, string> = {
 function breadcrumbFor(pathname: string) {
   if (pathname.startsWith("/leads/")) return { parent: "Leads", current: "Lead detail" }
   if (pathname.startsWith("/runs/")) return { parent: "Runs", current: "Run replay" }
+  if (pathname.startsWith("/reports/")) return { parent: "Reports", current: "Report detail" }
   if (BREADCRUMBS[pathname]) return { parent: null, current: BREADCRUMBS[pathname] }
   return { parent: null, current: "Fynd" }
 }
@@ -276,7 +280,7 @@ export function AppShell({
             <PanelLeftIcon strokeWidth={1.25} className="hidden size-4 text-ink-3 lg:block" />
             {crumb.parent ? (
               <span className="flex min-w-0 items-center gap-1.5 text-ink-3">
-                <Link href={crumb.parent === "Leads" ? "/leads" : "/runs"} className="hover:text-ink">
+                <Link href={crumb.parent === "Leads" ? "/leads" : crumb.parent === "Reports" ? "/reports" : "/runs"} className="hover:text-ink">
                   {crumb.parent}
                 </Link>
                 <span aria-hidden>/</span>

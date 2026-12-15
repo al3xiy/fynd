@@ -6,11 +6,16 @@ import { toast } from "sonner"
 import {
   BanIcon,
   CalendarIcon,
+  CopyIcon,
+  DownloadIcon,
   ExternalLinkIcon,
+  FileTextIcon,
   GlobeIcon,
+  Loader2Icon,
   MapPinIcon,
   SaveIcon,
   StickyNoteIcon,
+  Trash2Icon,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -21,6 +26,17 @@ import { ContactList } from "@/components/leads/ContactList"
 import { DraftTabs } from "@/components/leads/DraftTabs"
 import { SourceChip } from "@/components/leads/SourceChip"
 import { formatDateTime } from "@/lib/time"
+import { formatLeadDetails } from "@/lib/format-details"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import type { LeadDTO, LeadStatus } from "@/components/leads/types"
 
 const STATUSES: LeadStatus[] = ["NEW", "DRAFTED", "CONTACTED", "REPLIED", "WON", "SKIP"]
@@ -38,14 +54,18 @@ export function LeadDetailView({
   lead,
   onChanged,
   onSuppressed,
+  onDeleted,
 }: {
   lead: LeadDTO
   onChanged: () => void
   onSuppressed?: () => void
+  onDeleted?: () => void
 }) {
   const [notes, setNotes] = useState(lead.notes ?? "")
   const [savingNotes, setSavingNotes] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     setNotes(lead.notes ?? "")
@@ -92,6 +112,35 @@ export function LeadDetailView({
     if (ok) {
       onSuppressed?.()
       onChanged()
+    }
+  }
+
+  async function copyDetails() {
+    try {
+      await navigator.clipboard.writeText(formatLeadDetails(lead))
+      toast.success("Lead details copied.")
+    } catch {
+      toast.error("Clipboard is unavailable in this browser.")
+    }
+  }
+
+  async function deleteLead() {
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/leads/${lead.id}`, { method: "DELETE" })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(json.error ?? "Could not delete the lead.")
+        return
+      }
+      toast.success("Lead deleted.")
+      setDeleteOpen(false)
+      if (onDeleted) onDeleted()
+      else window.location.assign("/leads")
+    } catch {
+      toast.error("Network error while deleting the lead.")
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -151,8 +200,30 @@ export function LeadDetailView({
             ))}
           </SelectContent>
         </Select>
+        <Button variant="outline" size="sm" className="border-hairline" onClick={copyDetails}>
+          <CopyIcon strokeWidth={1.25} className="size-3.5" /> Copy details
+        </Button>
+        <Button variant="outline" size="sm" className="border-hairline" asChild>
+          <a href={`/api/leads/${lead.id}/export?format=pdf`}>
+            <FileTextIcon strokeWidth={1.25} className="size-3.5" /> Download PDF
+          </a>
+        </Button>
+        <Button variant="outline" size="sm" className="border-hairline" asChild>
+          <a href={`/api/leads/${lead.id}/export?format=csv`}>
+            <DownloadIcon strokeWidth={1.25} className="size-3.5" /> Download CSV
+          </a>
+        </Button>
         <Button variant="outline" size="sm" className="border-hairline text-ink-3" onClick={doNotContact} disabled={busy}>
           <BanIcon strokeWidth={1.25} className="size-3.5" /> Do not contact
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="border-error/30 text-error"
+          onClick={() => setDeleteOpen(true)}
+          disabled={busy}
+        >
+          <Trash2Icon strokeWidth={1.25} className="size-3.5" /> Delete lead
         </Button>
       </div>
 
@@ -262,6 +333,33 @@ export function LeadDetailView({
         <StickyNoteIcon strokeWidth={1.25} className="size-3" />
         Fynd never sends email or WhatsApp messages. Copy or open a draft and send it yourself.
       </p>
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-serif text-2xl font-normal">
+              Delete {lead.name}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the lead, its sourced contacts, findings, drafts and status history. It cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={deleting}
+              onClick={(e) => {
+                e.preventDefault()
+                void deleteLead()
+              }}
+            >
+              {deleting ? <Loader2Icon className="size-3.5 animate-spin" /> : <Trash2Icon strokeWidth={1.25} className="size-3.5" />}
+              Delete lead
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

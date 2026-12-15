@@ -22,6 +22,13 @@
       "when": 1797360927458,
       "tag": "0002_lead_discovery_log",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797371033074,
+      "tag": "0003_report_snapshots",
+      "breakpoints": true
     }
   ]
 }

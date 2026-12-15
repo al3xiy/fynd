@@ -64,6 +64,9 @@ export function LeadDrawer({
               toast.success("Lead hidden from results.")
               onClose()
             }}
+            onDeleted={() => {
+              onClose()
+            }}
           />
         )}
       </SheetContent>

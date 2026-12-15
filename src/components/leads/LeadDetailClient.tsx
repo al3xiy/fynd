@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeftIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -9,6 +10,7 @@ import { LeadDetailView } from "@/components/leads/LeadDetailView"
 import type { LeadDTO } from "@/components/leads/types"
 
 export function LeadDetailClient({ leadId }: { leadId: string }) {
+  const router = useRouter()
   const { data, isLoading, isError, refetch } = useQuery<{ lead: LeadDTO }>({
     queryKey: ["lead", leadId],
     queryFn: async () => {
@@ -55,6 +57,10 @@ export function LeadDetailClient({ leadId }: { leadId: string }) {
             lead={data.lead}
             onChanged={() => {
               void refetch()
+            }}
+            onDeleted={() => {
+              router.push("/leads")
+              router.refresh()
             }}
           />
         </div>

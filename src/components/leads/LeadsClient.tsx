@@ -7,13 +7,18 @@ import { useSearchParams } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import {
+  CopyIcon,
   DownloadIcon,
+  EyeIcon,
+  FileTextIcon,
   FilterXIcon,
   Loader2Icon,
   MessageSquarePlusIcon,
+  MoreHorizontalIcon,
   SearchIcon,
   SkipForwardIcon,
   SparklesIcon,
+  Trash2Icon,
 } from "lucide-react"
 import { PageContainer } from "@/components/shell/PageContainer"
 import { Button } from "@/components/ui/button"
@@ -25,9 +30,28 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { contactIcon, contactKindLabel } from "@/components/leads/ContactList"
 import { LeadDrawer } from "@/components/leads/LeadDrawer"
 import { formatShortDate } from "@/lib/time"
+import { formatLeadDetails } from "@/lib/format-details"
 import { useUIStore } from "@/lib/store/ui"
 import type { LeadListDTO } from "@/components/leads/types"
 
@@ -129,6 +153,8 @@ export function LeadsClient() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(searchParams.get("lead"))
   const [bulkBusy, setBulkBusy] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<LeadListDTO | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     const id = searchParams.get("lead")
@@ -209,9 +235,40 @@ export function LeadsClient() {
     }
   }
 
-  function exportCsv() {
+  function exportLeads(format: "csv" | "pdf") {
     const p = buildParams(type, filters)
+    p.set("format", format)
     window.location.href = `/api/leads/export?${p.toString()}`
+  }
+
+  async function copyLead(lead: LeadListDTO) {
+    try {
+      await navigator.clipboard.writeText(formatLeadDetails(lead as unknown as Parameters<typeof formatLeadDetails>[0]))
+      toast.success("Lead details copied.")
+    } catch {
+      toast.error("Clipboard is unavailable in this browser.")
+    }
+  }
+
+  async function deleteLead(target: LeadListDTO) {
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/leads/${target.id}`, { method: "DELETE" })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(json.error ?? "Could not delete the lead.")
+        return
+      }
+      toast.success(`Deleted ${target.name}.`)
+      if (selectedLeadId === target.id) setSelectedLeadId(null)
+      setSelected(new Set())
+      setDeleteTarget(null)
+      await queryClient.invalidateQueries({ queryKey: ["leads"] })
+    } catch {
+      toast.error("Network error while deleting the lead.")
+    } finally {
+      setDeleting(false)
+    }
   }
 
   const hasFilters =
@@ -234,8 +291,11 @@ export function LeadsClient() {
           <Button variant="outline" size="sm" className="border-hairline" onClick={() => setQuickCaptureOpen(true)}>
             <MessageSquarePlusIcon strokeWidth={1.25} className="size-3.5" /> Quick capture
           </Button>
-          <Button variant="outline" size="sm" className="border-hairline" onClick={exportCsv}>
+          <Button variant="outline" size="sm" className="border-hairline" onClick={() => exportLeads("csv")}>
             <DownloadIcon strokeWidth={1.25} className="size-3.5" /> Export CSV
+          </Button>
+          <Button variant="outline" size="sm" className="border-hairline" onClick={() => exportLeads("pdf")}>
+            <FileTextIcon strokeWidth={1.25} className="size-3.5" /> Export PDF
           </Button>
         </>
       }
@@ -412,6 +472,9 @@ export function LeadsClient() {
               <TableHead>Score</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Found</TableHead>
+              <TableHead className="w-10 text-right">
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -449,11 +512,75 @@ export function LeadsClient() {
                 <TableCell className="whitespace-nowrap text-xs text-ink-3">
                   {formatShortDate(lead.firstSeenAt)}
                 </TableCell>
+                <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${lead.name}`}>
+                        <MoreHorizontalIcon strokeWidth={1.5} />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-44">
+                      <DropdownMenuLabel className="font-normal text-ink-3">Lead actions</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={() => setSelectedLeadId(lead.id)}>
+                        <EyeIcon strokeWidth={1.25} /> View lead
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => void copyLead(lead)}>
+                        <CopyIcon strokeWidth={1.25} /> Copy details
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem asChild>
+                        <a href={`/api/leads/${lead.id}/export?format=pdf`}>
+                          <FileTextIcon strokeWidth={1.25} /> Download PDF
+                        </a>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <a href={`/api/leads/${lead.id}/export?format=csv`}>
+                          <DownloadIcon strokeWidth={1.25} /> Download CSV
+                        </a>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => setDeleteTarget(lead)}
+                      >
+                        <Trash2Icon strokeWidth={1.25} /> Delete lead
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+
+      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-serif text-2xl font-normal">
+              Delete {deleteTarget?.name}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the lead, its contacts, findings, drafts and status history. It cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={deleting}
+              onClick={(e) => {
+                e.preventDefault()
+                if (deleteTarget) void deleteLead(deleteTarget)
+              }}
+            >
+              {deleting ? <Loader2Icon className="size-3.5 animate-spin" /> : <Trash2Icon strokeWidth={1.25} className="size-3.5" />}
+              Delete lead
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <LeadDrawer
         leadId={selectedLeadId}

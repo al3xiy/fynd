@@ -580,6 +580,8 @@ export const digests = pgTable(
       .notNull()
       .default("SENT"),
     resendId: text("resend_id"),
+    recipient: text("recipient"),
+    reportData: jsonb("report_data").$type<unknown>(),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
