@@ -24,7 +24,6 @@ See [`DECISIONS.md`](./DECISIONS.md) for every build-time decision and trade-off
 - **Errors & agent health** (`/errors`) — dedicated page grouping recurring errors/warnings into plain-language issues with counts, affected runs, examples, suggested fixes, stopping-rule status and lead memory.
 - **Run timer** — visible live elapsed time on the Agent Stage and replay, plus duration stored/displayed for every run in Runs and Metrics.
 - **Ambient soundtrack** — a compact navbar music player generates three original ambient tunes live with the Web Audio API (no audio downloads). It auto-plays while a hunt is running or while you are active, pauses after 2 minutes idle, and includes play/pause, prev/next, track picker, volume and auto-play controls with saved preferences.
-- **Helicopter** — a small Damson search helicopter with spinning main/tail rotors visits visible buttons around the page, perching neatly on their top edge rather than flying across text (pointer-events-none, hidden for `prefers-reduced-motion`).
 - **Design** — Damson (`#3a1230`) and Vellum (`#f5efdb`) as the main palette with Chartreuse (`#c9f24b`) for primary actions and active-state highlights; full-width content areas and a bold split Damson/Vellum sign-in screen.
 - **Privacy** — hard-coded blocked hosts, robots.txt, public pages only, no logged-in scraping, every contact has `source_url`, user/global suppression list, public `/remove` page, retention pruning and JSON data export/delete.
 
@@ -94,6 +93,8 @@ Authorization: Bearer <CRON_SECRET>
    - What it does: sends each enabled user's digest once per local day (idempotent). Skips empty days when skip-if-empty is on. In Resend sandbox mode only `OWNER_EMAIL` can receive mail.
 
 You can also trigger your own digest from **Digest preview → Send digest now** (works before 07:00, still idempotent per day).
+
+The digest email is a high-end editorial **Daily Intelligence Brief** in Damson/Vellum/Chartreuse with stat cards, buyer signals, ranked business opportunities, sourced contacts, and an agent performance panel (search/scrape runs, searches, pages read, errors, skips, rate limits and model fallbacks). In Resend sandbox mode it is delivered to `OWNER_EMAIL`; with a verified sending domain it uses each user's email. For the workspace owner the digest is enabled at **07:00 Africa/Nairobi** with skip-if-empty off so a report arrives every morning; set `BETTER_AUTH_URL` / `NEXT_PUBLIC_APP_URL` to your deployed URL so links in the email open the live app.
 
 ## Vercel deployment checklist
 

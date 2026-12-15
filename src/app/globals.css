@@ -303,24 +303,6 @@
   animation: fynd-eq 0.9s ease-in-out infinite;
 }
 
-/* Small Damson helicopter rotors */
-@keyframes heli-rotor-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-@keyframes heli-tail-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-.heli-rotor-main {
-  transform-box: view-box;
-  transform-origin: 48px 9px;
-  animation: heli-rotor-spin 0.34s linear infinite;
-}
-.heli-rotor-tail {
-  animation: heli-tail-spin 0.22s linear infinite;
-}
-
 [data-slot="slider-track"] {
   background-color: #ece3cc;
   height: 6px;

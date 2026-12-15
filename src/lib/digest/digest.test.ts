@@ -5,7 +5,11 @@ import type { DigestEmailData } from "@/emails/Digest"
 const base: DigestEmailData = {
   userName: "Alex",
   localDate: "2026-12-16",
+  dateLabel: "Wed 16 Dec",
   leadCount: 12,
+  buyerCount: 3,
+  businessCount: 9,
+  contactCount: 24,
   buyers: [],
   businesses: [],
   runHealth: { runs: 1, searches: 4, pages: 2, errors: 0, skipped: 0, rateLimited: 0, modelFallbacks: 0 },

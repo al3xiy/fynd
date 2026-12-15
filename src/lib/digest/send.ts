@@ -45,8 +45,14 @@ export async function sendDigestForUser(
     .where(eq(userSettings.userId, userId))
     .limit(1)
   if (!opts.ignoreTime && settings) {
-    const localTime = format(new TZDate(now.getTime(), settings.timezone || "Africa/Nairobi"), "HH:mm")
-    if (localTime < (settings.digestLocalTime || "07:00")) {
+    const tz = settings.timezone || "Africa/Nairobi"
+    const localTime = format(new TZDate(now.getTime(), tz), "HH:mm")
+    const [lh, lm] = localTime.split(":").map(Number)
+    const [th, tm] = (settings.digestLocalTime || "07:00").split(":").map(Number)
+    const localMinutes = (lh || 0) * 60 + (lm || 0)
+    const targetMinutes = (th || 7) * 60 + (tm || 0)
+    // 10-minute grace window so a 07:00 cron firing a few seconds early still sends.
+    if (localMinutes < targetMinutes - 10) {
       return { userId, localDate, status: "NOT_DUE", leadCount: 0 }
     }
   }

@@ -37,27 +37,31 @@ export async function buildDigestData(userId: string, now = new Date()): Promise
     postUrl: l.postUrl,
     postExcerpt: l.postExcerpt,
     platform: l.platform,
+    website: l.website,
     contacts: l.contacts.map((c) => ({
       kind: c.kind,
       value: c.normalized || c.value,
       sourceUrl: c.sourceUrl,
     })),
   })
-  const buyers = allLeads
+  const allBuyers = allLeads
     .filter((l) => l.type === "INTENT")
     .sort((a, b) => b.intentScore - a.intentScore || b.fitScore - a.fitScore)
-    .slice(0, 8)
-    .map(mapLead)
-  const businesses = allLeads
+  const allBusinesses = allLeads
     .filter((l) => l.type === "BUSINESS")
     .sort((a, b) => b.fitScore - a.fitScore)
-    .slice(0, 8)
-    .map(mapLead)
+  const buyers = allBuyers.slice(0, 8).map(mapLead)
+  const businesses = allBusinesses.slice(0, 12).map(mapLead)
   const health = await getRunHealthForUser(userId, from, to)
+  const contactCount = allLeads.reduce((sum, l) => sum + l.contacts.length, 0)
   const data: DigestEmailData = {
     userName: u.name || "",
     localDate: appLocalDate(now),
+    dateLabel: formatShortDate(now),
     leadCount: allLeads.length,
+    buyerCount: allBuyers.length,
+    businessCount: allBusinesses.length,
+    contactCount,
     buyers,
     businesses,
     runHealth: {
