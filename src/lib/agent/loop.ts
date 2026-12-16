@@ -455,8 +455,11 @@ async function planStage(input: AgentStepInput, cursor: RunCursor, emit: ToolCon
         if (searchQueue.length >= 8) break
         const cat = getCategory(slug)
         if (!cat) continue
+        const isKenya = loc.trim().toLowerCase() === "kenya"
         searchQueue.push({
-          query: `${cat.name.split("/")[0].trim().toLowerCase()} in ${loc} Kenya contact`,
+          query: isKenya
+            ? `${cat.name.split("/")[0].trim().toLowerCase()} Kenya contact`
+            : `${cat.name.split("/")[0].trim().toLowerCase()} in ${loc} Kenya contact`,
           category: slug,
           location: loc,
         })

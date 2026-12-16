@@ -1,10 +1,17 @@
 import { and, eq, inArray, lt, or, sql } from "drizzle-orm"
 import { db } from "@/db"
-import { leads, pages, runEvents, runs, sourceCache, watches } from "@/db/schema"
+import { leads, pages, runEvents, runs, sourceCache, user, watches } from "@/db/schema"
 import { advanceRun, createOrAttachRun } from "@/lib/engine/run"
 import { isKillSwitchPaused } from "@/lib/engine/budget"
+import { ensureGlobalWatch } from "@/db/seed"
+import { sendAllDueDigests, type DigestSendResult } from "@/lib/digest/send"
 
 export type WatchRow = typeof watches.$inferSelect
+
+/** Empty locations on a watch means the global Kenya-wide hunt. */
+export function isGlobalWatch(watch: Pick<WatchRow, "locations">): boolean {
+  return !(watch.locations?.length ?? 0)
+}
 
 export function isWatchDue(watch: Pick<WatchRow, "lastRunAt" | "frequency">, now: Date): boolean {
   if (!watch.lastRunAt) return true
@@ -59,8 +66,28 @@ export async function pruneRetention(now = new Date()) {
 export async function tickCron(now = new Date()) {
   const paused = await isKillSwitchPaused()
   const pruned = await pruneRetention(now)
+
+  // Automation is self-provisioning: every user gets one global Kenya watch.
+  const userRows = await db.select({ id: user.id }).from(user)
+  for (const u of userRows) {
+    await ensureGlobalWatch(u.id).catch(() => {})
+  }
+
+  // Send due digests before advancing/starting runs so the 07:00 EAT email
+  // (trailing 24h of leads) is not blocked by a slow hunt. The per-user
+  // (user, localDate) claim in sendDigestForUser makes this idempotent, and
+  // before the digestLocalTime gate it returns NOT_DUE at no email cost.
+  // Digests still go out while the kill switch pauses agents.
+  let digests: DigestSendResult[] = []
+  let digestError: string | null = null
+  try {
+    digests = await sendAllDueDigests(now)
+  } catch (err) {
+    digestError = (err as Error).message
+  }
+
   if (paused) {
-    return { paused, advanced: 0, runsStarted: 0, watchRuns: [], pruned }
+    return { paused, advanced: 0, runsStarted: 0, watchRuns: [], advanceResults: [], pruned, digests, digestError, at: now.toISOString() }
   }
 
   const activeRuns = await db
@@ -81,9 +108,13 @@ export async function tickCron(now = new Date()) {
     .from(watches)
     .where(eq(watches.enabled, true))
     .limit(100)
+  // The global Kenya watch takes precedence: while a user has an enabled
+  // global watch, their per-location watches are not auto-started.
+  const globalUserIds = new Set(enabledWatches.filter(isGlobalWatch).map((w) => w.userId))
   const watchRuns: Array<{ watchId: string; runId: string; started: boolean }> = []
   for (const watch of enabledWatches) {
     if (!isWatchDue(watch, now)) continue
+    if (!isGlobalWatch(watch) && globalUserIds.has(watch.userId)) continue
     if (watchRuns.length >= 10) break
     try {
       const { run, attached } = await createOrAttachRun(
@@ -120,6 +151,8 @@ export async function tickCron(now = new Date()) {
     watchRuns,
     advanceResults,
     pruned,
+    digests,
+    digestError,
     at: now.toISOString(),
   }
 }
@@ -129,7 +162,10 @@ export async function findDueWatches(now = new Date()) {
     .select()
     .from(watches)
     .where(eq(watches.enabled, true))
-  return rows.filter((w) => isWatchDue(w, now))
+  const globalUserIds = new Set(rows.filter(isGlobalWatch).map((w) => w.userId))
+  return rows.filter(
+    (w) => isWatchDue(w, now) && (isGlobalWatch(w) || !globalUserIds.has(w.userId))
+  )
 }
 
 void or

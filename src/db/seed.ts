@@ -1,5 +1,5 @@
 import "dotenv/config"
-import { eq } from "drizzle-orm"
+import { desc, eq } from "drizzle-orm"
 import { createId } from "@paralleldrive/cuid2"
 import { db } from "@/db"
 import {
@@ -11,6 +11,7 @@ import {
   taxonomy,
   user,
   userSettings,
+  watches,
 } from "@/db/schema"
 import { TAXONOMY } from "@/fixtures/taxonomy"
 import { INTENT_PHRASES } from "@/fixtures/intentPhrases"
@@ -138,11 +139,67 @@ export async function seedCatalog() {
   )
 }
 
+export const GLOBAL_WATCH_NAME = "Kenya daily hunt"
+
+/**
+ * One automatic global watch per user: empty locations means the whole of
+ * Kenya (all business types, businesses + buyers), not a single town.
+ * Focus text and buyer keywords are carried over from the newest existing
+ * watch, and saved per-location watches are disabled so automation does not
+ * spend free-tier quota on redundant town-by-town hunts. Manual per-location
+ * hunts from the Agent Stage are unaffected.
+ */
+export async function ensureGlobalWatch(userId: string) {
+  const existing = await db
+    .select()
+    .from(watches)
+    .where(eq(watches.userId, userId))
+    .orderBy(desc(watches.createdAt))
+  const global = existing.find((w) => !(w.locations?.length ?? 0))
+  if (global) return global
+  const source = existing[0]
+  const [created] = await db
+    .insert(watches)
+    .values({
+      id: createId(),
+      userId,
+      name: GLOBAL_WATCH_NAME,
+      mode: "BOTH",
+      locations: [],
+      categories: [],
+      focusText: source?.focusText ?? "",
+      intentKeywords: source?.intentKeywords ?? [],
+      frequency: "DAILY",
+      enabled: true,
+    })
+    .returning()
+  for (const w of existing) {
+    if (w.enabled) {
+      await db
+        .update(watches)
+        .set({ enabled: false, updatedAt: new Date() })
+        .where(eq(watches.id, w.id))
+        .catch(() => {})
+    }
+  }
+  return created
+}
+
 export async function ensureUserDefaults(userId: string, email?: string) {
   await db
     .insert(userSettings)
-    .values({ userId, modelRoles: DEFAULT_MODEL_ROLES })
+    .values({
+      userId,
+      modelRoles: DEFAULT_MODEL_ROLES,
+      digestEnabled: true,
+      digestLocalTime: "07:00",
+      digestSkipIfEmpty: false,
+      timezone: "Africa/Nairobi",
+    })
     .onConflictDoNothing()
+  await ensureGlobalWatch(userId).catch((err) => {
+    console.error("ensureGlobalWatch failed", (err as Error).message)
+  })
   const existingOffer = await db
     .select({ id: offerProfiles.id })
     .from(offerProfiles)

@@ -16,7 +16,7 @@ See [`DECISIONS.md`](./DECISIONS.md) for every build-time decision and trade-off
   - **Buyers:** public request search across X/Facebook/Reddit/LinkedIn snippets and the open web with freshness ≤ 7 days, English/Kiswahili/Sheng queries, provider/competitor filtering, intent scoring, and `PLATFORM_DM` when no public contact exists. Social pages are never fetched. WhatsApp is paste-in only via **Quick capture**.
 - **Leads** — Businesses | Buyers tabs, filters, search, bulk drafting/skipping, CSV export, lead detail modal, contacts with source chips, findings with evidence links, notes, status history, drafts with copy / regenerate / `mailto:` / `wa.me` / mark contacted, and one-click **Do not contact**.
 - **Drafts** — email and WhatsApp copy grounded only in the lead and offer record; code validator rejects invented URLs, phones, prices and numeric claims; deterministic templates when the model fails or is rejected.
-- **Watches** — saved recurring hunts (daily, twice daily, weekly).
+- **Watches** — saved recurring hunts (daily, twice daily, weekly). One global all-Kenya watch (“Kenya daily hunt”: all business types, businesses + buyers, no town filter) is created automatically for each user and takes precedence over per-location watches in automation.
 - **Models & Metrics** — registry, per-role ordered chains (drag/arrow reorder, add/remove, enable/disable), live provider refresh with missing-model warnings and replacements, test-model JSON/tool check, usage meters, live run metrics, provider usage and kill switch.
 - **Digest** — 07:00 EAT daily email (buyers first, top businesses, run health), idempotent per user per local day, skip-if-empty, preview page and manual send.
 - **Practical stopping rules** — discovery stops after **20 qualified leads** (saved with at least one sourced contact), or safely wraps up discovery after **15 minutes / 200 steps**; the run still completes drafts, critic and finish. Run metrics are visibility only and never hard-stop a run mid-action.
@@ -81,20 +81,20 @@ Both jobs send:
 Authorization: Bearer <CRON_SECRET>
 ```
 
-1. **Tick**
+1. **Tick (the only job required)**
    - URL: `GET https://<your-app>/api/cron/tick`
-   - Schedule: every 15–30 minutes
+   - Schedule: every 15 minutes
    - Timezone: `Africa/Nairobi`
-   - What it does: advances queued/running runs, starts due enabled Watches (when the user has no active run), prunes old run events (30 days), NEW/SKIP leads (180 days), old pages (14 days) and expired caches. Respects the kill switch.
-2. **Digest**
+   - What it does: prunes old run events (30 days), NEW/SKIP leads (180 days), old pages (14 days) and expired caches; provisions one global all-Kenya watch per user; sends due digests (each user's 07:00 EAT digest fires at the first tick at/after 07:00, idempotent per local day, failed sends retry on the next tick); advances queued/running runs; starts due enabled Watches — the global watch takes precedence over per-location watches — when the user has no active run. Respects the kill switch for agents (digests still send). Judge success by the JSON body (`runsStarted`, `digests`, `watchRuns`), not the 200 alone.
+2. **Digest (optional/manual)**
    - URL: `GET https://<your-app>/api/cron/digest`
-   - Schedule: daily at `07:00`
+   - Schedule: not required when the tick job above sends due digests; add a daily 07:00 job only as a belt-and-braces trigger
    - Timezone: `Africa/Nairobi`
    - What it does: sends each enabled user's digest once per local day (idempotent). Skips empty days when skip-if-empty is on. In Resend sandbox mode only `OWNER_EMAIL` can receive mail.
 
 You can also trigger your own digest from **Digest preview → Send digest now** (works before 07:00, still idempotent per day).
 
-The digest email is a high-end editorial **Daily Intelligence Brief** in Damson/Vellum/Chartreuse with stat cards, buyer signals, ranked business opportunities, sourced contacts, and an agent performance panel (search/scrape runs, searches, pages read, errors, skips, rate limits and model fallbacks). In Resend sandbox mode it is delivered to `OWNER_EMAIL`; with a verified sending domain it uses each user's email. For the workspace owner the digest is enabled at **07:00 Africa/Nairobi** with skip-if-empty off so a report arrives every morning; set `BETTER_AUTH_URL` / `NEXT_PUBLIC_APP_URL` to your deployed URL so links in the email open the live app.
+The digest email is a high-end editorial **Daily Intelligence Brief** in Damson/Vellum/Chartreuse with stat cards, buyer signals, ranked business opportunities, sourced contacts, and an agent performance panel (search/scrape runs, searches, pages read, errors, skips, rate limits and model fallbacks). In Resend sandbox mode it is delivered to `OWNER_EMAIL`; with a verified sending domain it uses each user's email. For the workspace owner the digest is enabled at **07:00 Africa/Nairobi** with skip-if-empty off so a report arrives every morning; set `BETTER_AUTH_URL` / `NEXT_PUBLIC_APP_URL` to your deployed URL so links in the email open the live app and the autonomous `after()` advance chain can call back into the deployment.
 
 ## Vercel deployment checklist
 

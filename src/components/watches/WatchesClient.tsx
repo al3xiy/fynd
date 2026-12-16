@@ -64,7 +64,7 @@ export function WatchesClient() {
       name: "",
       mode: "BOTH",
       frequency: "DAILY",
-      locations: "Nairobi",
+      locations: "",
       categories: "",
       focusText: "",
       intentKeywords: "",
@@ -99,7 +99,7 @@ export function WatchesClient() {
         name: "",
         mode: "BOTH",
         frequency: "DAILY",
-        locations: "Nairobi",
+        locations: "",
         categories: "",
         focusText: "",
         intentKeywords: "",
@@ -170,7 +170,7 @@ export function WatchesClient() {
   return (
     <PageContainer
       title="Watches"
-      description="Saved recurring hunts. The cron tick starts enabled watches when they are due and you are not already running a hunt."
+      description="Saved recurring hunts. A global Kenya hunt is created automatically; the cron tick starts due watches when you have no active run and sends the 07:00 digest."
       actions={
         <Button
           size="sm"
@@ -200,7 +200,8 @@ export function WatchesClient() {
           <BellPlusIcon strokeWidth={1.25} className="mx-auto mb-3 size-6 text-ink-3" />
           <p className="font-serif text-2xl font-light text-ink-2">No watches yet.</p>
           <p className="mt-2 text-sm text-ink-3">
-            Create a watch for a town or a buyer request and let the daily tick keep looking for you.
+            A global Kenya hunt (all business types, businesses and buyers, no town filter) is created automatically.
+            Add a town watch only if you also want that specific recurring hunt.
           </p>
           <Button
             variant="outline"
@@ -228,6 +229,11 @@ export function WatchesClient() {
                     <Badge variant="outline" className="border-hairline text-[10px] uppercase tracking-wider">
                       {w.mode === "BOTH" ? "businesses + buyers" : w.mode.toLowerCase()}
                     </Badge>
+                    {w.locations.length === 0 && (
+                      <Badge variant="outline" className="border-hairline text-[10px] uppercase tracking-wider">
+                        All Kenya
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-xs text-ink-3">
                     {w.locations.length ? w.locations.join(", ") : "Kenya"}
@@ -283,7 +289,7 @@ export function WatchesClient() {
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="watch-name" className="font-label">Name</Label>
-              <Input id="watch-name" {...form.register("name")} placeholder="Nakuru restaurants and cafés" />
+              <Input id="watch-name" {...form.register("name")} placeholder="Kenya daily hunt — businesses and buyers" />
               {form.formState.errors.name && <p className="text-xs text-error">{form.formState.errors.name.message}</p>}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -315,8 +321,8 @@ export function WatchesClient() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="watch-locations" className="font-label">Locations (comma separated)</Label>
-              <Input id="watch-locations" {...form.register("locations")} placeholder="Nakuru, Nairobi" />
+              <Label htmlFor="watch-locations" className="font-label">Locations (optional — leave empty for all Kenya)</Label>
+              <Input id="watch-locations" {...form.register("locations")} placeholder="Leave empty = all Kenya" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="watch-categories" className="font-label">Categories (optional, comma separated)</Label>

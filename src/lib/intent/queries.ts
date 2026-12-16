@@ -51,7 +51,7 @@ export function buildIntentQueries(input: {
 
   for (const kw of keywords.slice(0, 4)) {
     queries.push({ query: `looking for ${kw} Kenya`, freshnessDays: 7, phrase: kw })
-    queries.push({ query: `need ${kw} Nairobi`, freshnessDays: 7, phrase: kw })
+    queries.push({ query: `need ${kw} ${places[0]}`, freshnessDays: 7, phrase: kw })
   }
 
   // Deduplicate

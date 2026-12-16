@@ -4,7 +4,7 @@ import { parseJsonLoose, parseWithSchema } from "@/lib/llm/json"
 import { appLocalDate, appLocalTime, formatShortDate, last24Hours } from "@/lib/time"
 import { parseWithSchema as parseSchema } from "@/lib/llm/json"
 import { z } from "zod"
-import { isWatchDue } from "@/lib/engine/scheduler"
+import { isGlobalWatch, isWatchDue } from "@/lib/engine/scheduler"
 
 describe("token bucket limiter", () => {
   it("consumes tokens and reports wait time", () => {
@@ -54,5 +54,11 @@ describe("EAT time helpers and digest windows", () => {
     expect(isWatchDue({ lastRunAt: new Date(now.getTime() - 23 * 3600_000), frequency: "DAILY" }, now)).toBe(true)
     expect(isWatchDue({ lastRunAt: new Date(now.getTime() - 11 * 3600_000), frequency: "TWICE_DAILY" }, now)).toBe(true)
     expect(isWatchDue({ lastRunAt: new Date(now.getTime() - 7 * 24 * 3600_000), frequency: "WEEKLY" }, now)).toBe(true)
+  })
+
+  it("treats a watch with no locations as the global Kenya hunt", () => {
+    expect(isGlobalWatch({ locations: [] })).toBe(true)
+    expect(isGlobalWatch({ locations: ["Nairobi"] })).toBe(false)
+    expect(isGlobalWatch({ locations: ["Kenya"] })).toBe(false)
   })
 })

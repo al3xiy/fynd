@@ -107,7 +107,13 @@ export async function sendDigestForUser(
       error: "Resend sandbox only delivers to OWNER_EMAIL",
     }
   }
+  // Release the claim on any failure below so a later tick (or manual send)
+  // can retry the same local date instead of being blocked by EXISTS.
+  const releaseClaim = async () => {
+    await db.delete(digests).where(eq(digests.id, claimed.id)).catch(() => {})
+  }
   if (!env.RESEND_API_KEY || !recipient) {
+    await releaseClaim()
     return {
       userId,
       localDate,
@@ -127,6 +133,7 @@ export async function sendDigestForUser(
       text: rendered.text,
     })
     if (error) {
+      await releaseClaim()
       return { userId, localDate, status: "FAILED", leadCount: data.leadCount, error: error.message }
     }
     await db
@@ -141,6 +148,7 @@ export async function sendDigestForUser(
       resendId: sent?.id ?? null,
     }
   } catch (err) {
+    await releaseClaim()
     return {
       userId,
       localDate,

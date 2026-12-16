@@ -260,6 +260,11 @@ export function parseNominatimPlaces(
   return out
 }
 
+export function nominatimPoiQuery(tagVal: string, place: string): string {
+  const keyword = tagVal.replace(/_/g, " ")
+  return normalizePlaceKey(place) === "kenya" ? `${keyword} Kenya` : `${keyword} ${place}, Kenya`
+}
+
 async function nominatimPoiSearch(input: {
   tagVal: string
   place: string
@@ -268,8 +273,7 @@ async function nominatimPoiSearch(input: {
   try {
     return await nominatimThrottle(async () => {
       const url = new URL("https://nominatim.openstreetmap.org/search")
-      const keyword = input.tagVal.replace(/_/g, " ")
-      url.searchParams.set("q", `${keyword} ${input.place}, Kenya`)
+      url.searchParams.set("q", nominatimPoiQuery(input.tagVal, input.place))
       url.searchParams.set("format", "jsonv2")
       url.searchParams.set("limit", String(Math.min(40, Math.max(10, input.limit))))
       url.searchParams.set("countrycodes", "ke")

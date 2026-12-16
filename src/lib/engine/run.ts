@@ -79,9 +79,11 @@ export async function createOrAttachRun(
 
   const mode = input.mode ?? "BUSINESSES"
   const locations = (input.locations ?? []).map((l) => l.trim()).filter(Boolean)
+  // Automation (WATCH) with no locations is the global Kenya hunt; a manual
+  // run with no location still defaults to Nairobi.
   const params: RunParams = {
     mode,
-    locations: locations.length ? locations : ["Nairobi"],
+    locations: locations.length ? locations : opts.trigger === "WATCH" ? ["Kenya"] : ["Nairobi"],
     categories: (input.categories ?? []).map((c) => c.trim()).filter(Boolean),
     focus: input.focus?.trim() || undefined,
     intentKeywords: input.intentKeywords?.filter(Boolean),

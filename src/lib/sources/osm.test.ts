@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { normalizePlaceKey, parseNominatimPlaces } from "@/lib/sources/osm"
+import { nominatimPoiQuery, normalizePlaceKey, parseNominatimPlaces } from "@/lib/sources/osm"
 
 describe("OpenStreetMap Nominatim POI fallback", () => {
   it("maps OSM places to sourced business results", () => {
@@ -45,5 +45,10 @@ describe("OpenStreetMap Nominatim POI fallback", () => {
     })
     expect(results[0].osmId).toBe("node/42")
     expect(normalizePlaceKey("Nakuru, Kenya")).toBe("nakuru")
+  })
+
+  it("builds a nationwide POI query for the global Kenya hunt", () => {
+    expect(nominatimPoiQuery("bakery", "Kenya")).toBe("bakery Kenya")
+    expect(nominatimPoiQuery("hairdresser", "Nakuru")).toBe("hairdresser Nakuru, Kenya")
   })
 })
