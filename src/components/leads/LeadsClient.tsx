@@ -7,6 +7,8 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CopyIcon,
   DownloadIcon,
   EyeIcon,
@@ -88,13 +90,26 @@ const STATUS_CLASS: Record<string, string> = {
   SKIP: "border-hairline text-ink-3",
 }
 
-function buildParams(type: "BUSINESS" | "INTENT", filters: FilterState) {
+function buildParams(
+  type: "BUSINESS" | "INTENT",
+  filters: FilterState,
+  opts?: {
+    page?: number
+    pageSize?: number
+    text?: { search: string; location: string; category: string }
+  }
+) {
   const p = new URLSearchParams()
   p.set("type", type)
-  if (filters.search.trim()) p.set("search", filters.search.trim())
+  const search = (opts?.text?.search ?? filters.search).trim()
+  const location = (opts?.text?.location ?? filters.location).trim()
+  const category = (opts?.text?.category ?? filters.category).trim()
+  if (search) p.set("search", search)
   if (filters.status !== "all") p.set("status", filters.status)
-  if (filters.location.trim()) p.set("location", filters.location.trim())
-  if (filters.category.trim()) p.set("category", filters.category.trim())
+  if (location) p.set("location", location)
+  if (filters.category.trim() || category) {
+    if (category) p.set("category", category)
+  }
   if (filters.runId !== "all") p.set("runId", filters.runId)
   if (filters.hasEmail) p.set("hasEmail", "1")
   if (filters.hasWhatsapp) p.set("hasWhatsapp", "1")
@@ -103,7 +118,17 @@ function buildParams(type: "BUSINESS" | "INTENT", filters: FilterState) {
     const days = filters.date === "24h" ? 1 : filters.date === "7d" ? 7 : 30
     p.set("from", new Date(Date.now() - days * 86400_000).toISOString())
   }
+  if (opts?.page) p.set("page", String(opts.page))
+  if (opts?.pageSize) p.set("pageSize", String(opts.pageSize))
   return p
+}
+
+function pageWindow(page: number, totalPages: number): number[] {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1)
+  const pages = new Set(
+    [1, 2, page - 1, page, page + 1, totalPages - 1, totalPages].filter((n) => n >= 1 && n <= totalPages)
+  )
+  return [...pages].sort((a, b) => a - b)
 }
 
 function ContactIcons({ lead }: { lead: LeadListDTO }) {
@@ -151,6 +176,9 @@ export function LeadsClient() {
   const setQuickCaptureOpen = useUIStore((s) => s.setQuickCaptureOpen)
   const [type, setType] = useState<"BUSINESS" | "INTENT">("BUSINESS")
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS)
+  const [debouncedText, setDebouncedText] = useState({ search: "", location: "", category: "" })
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(searchParams.get("lead"))
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -162,15 +190,38 @@ export function LeadsClient() {
     if (id) setSelectedLeadId(id)
   }, [searchParams])
 
-  const params = useMemo(() => buildParams(type, filters), [type, filters])
-  const { data, isLoading, isError, refetch } = useQuery<{ leads: LeadListDTO[] }>({
+  // Debounce free-text filters so typing does not refetch on every keystroke.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedText({ search: filters.search, location: filters.location, category: filters.category })
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [filters.search, filters.location, filters.category])
+
+  const params = useMemo(
+    () => buildParams(type, filters, { page, pageSize, text: debouncedText }),
+    [type, filters, page, pageSize, debouncedText]
+  )
+  const { data, isLoading, isError, refetch, isFetching } = useQuery<{
+    leads: LeadListDTO[]
+    total: number
+    page: number
+    pageSize: number
+    totalPages: number
+  }>({
     queryKey: ["leads", params.toString()],
     queryFn: async () => {
       const res = await fetch(`/api/leads?${params.toString()}`)
       if (!res.ok) throw new Error("Could not load leads")
       return res.json()
     },
+    placeholderData: (prev) => prev,
   })
+
+  useEffect(() => {
+    if (data && page > data.totalPages) setPage(data.totalPages)
+  }, [data, page])
   const { data: runsData } = useQuery<{ runs: Array<{ id: string; mode: string; createdAt: string }> }>({
     queryKey: ["runs"],
     queryFn: async () => {
@@ -181,12 +232,15 @@ export function LeadsClient() {
   })
 
   const leads = data?.leads ?? []
+  const total = data?.total ?? leads.length
+  const totalPages = data?.totalPages ?? 1
   const allSelected = leads.length > 0 && leads.every((l) => selected.has(l.id))
   const selectedCount = [...selected].filter((id) => leads.some((l) => l.id === id)).length
 
   function updateFilter(patch: Partial<FilterState>) {
     setFilters((f) => ({ ...f, ...patch }))
     setSelected(new Set())
+    setPage(1)
   }
 
   function toggleSelectAll() {
@@ -307,6 +361,7 @@ export function LeadsClient() {
           onValueChange={(v) => {
             setType(v as "BUSINESS" | "INTENT")
             setSelected(new Set())
+            setPage(1)
           }}
         >
           <TabsList>
@@ -315,7 +370,9 @@ export function LeadsClient() {
           </TabsList>
         </Tabs>
         <span className="mono text-[11px] text-ink-3">
-          {isLoading ? "loading…" : `${leads.length} lead${leads.length === 1 ? "" : "s"}`}
+          {isLoading || isFetching
+            ? "loading…"
+            : `${total} lead${total === 1 ? "" : "s"}${totalPages > 1 ? ` · page ${page} of ${totalPages}` : ""}`}
         </span>
       </div>
 
@@ -403,7 +460,9 @@ export function LeadsClient() {
               className="text-ink-3"
               onClick={() => {
                 setFilters(EMPTY_FILTERS)
+                setDebouncedText({ search: "", location: "", category: "" })
                 setSelected(new Set())
+                setPage(1)
               }}
             >
               <FilterXIcon strokeWidth={1.25} className="size-3.5" /> Clear
@@ -457,6 +516,7 @@ export function LeadsClient() {
           )}
         </div>
       ) : (
+        <>
         <Table>
           <TableHeader>
             <TableRow>
@@ -464,7 +524,7 @@ export function LeadsClient() {
                 <Checkbox
                   checked={allSelected}
                   onCheckedChange={toggleSelectAll}
-                  aria-label="Select all leads"
+                  aria-label="Select all leads on this page"
                 />
               </TableHead>
               <TableHead>Lead</TableHead>
@@ -554,6 +614,78 @@ export function LeadsClient() {
             ))}
           </TableBody>
         </Table>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <span className="mono text-[11px] text-ink-3">
+            Showing {total === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(total, page * pageSize)} of {total} leads
+            {isFetching ? " · updating…" : ""}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="xs"
+              className="border-hairline"
+              disabled={page <= 1 || isFetching}
+              onClick={() => {
+                setPage((p) => Math.max(1, p - 1))
+                setSelected(new Set())
+              }}
+            >
+              <ChevronLeftIcon strokeWidth={1.25} /> Prev
+            </Button>
+            {pageWindow(page, totalPages).map((p, i, arr) => (
+              <span key={p} className="flex items-center gap-1.5">
+                {i > 0 && p - arr[i - 1] > 1 && <span className="px-0.5 text-ink-3">…</span>}
+                <Button
+                  size="xs"
+                  variant={p === page ? "default" : "outline"}
+                  className="min-w-7 border-hairline"
+                  disabled={p === page}
+                  onClick={() => {
+                    setPage(p)
+                    setSelected(new Set())
+                  }}
+                >
+                  {p}
+                </Button>
+              </span>
+            ))}
+            <Button
+              variant="outline"
+              size="xs"
+              className="border-hairline"
+              disabled={page >= totalPages || isFetching}
+              onClick={() => {
+                setPage((p) => Math.min(totalPages, p + 1))
+                setSelected(new Set())
+              }}
+            >
+              Next <ChevronRightIcon strokeWidth={1.25} />
+            </Button>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-ink-2">
+            Per page
+            <Select
+              value={String(pageSize)}
+              onValueChange={(v) => {
+                setPageSize(Number(v))
+                setPage(1)
+                setSelected(new Set())
+              }}
+            >
+              <SelectTrigger className="w-[76px]" aria-label="Leads per page">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[25, 50, 100].map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+        </div>
+        </>
       )}
 
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>

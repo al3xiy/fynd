@@ -11,8 +11,8 @@ import {
   suppressions,
   type Finding,
 } from "@/db/schema"
-import { getSuppressionList, matchesSuppressionList } from "@/lib/policy/suppression"
-import { domainOf } from "@/lib/crawl/normalize"
+import { getSuppressionList, matchesSuppressionList, normalizeSuppressionValue } from "@/lib/policy/suppression"
+import { domainOf, normalizeEmail, normalizeHandle } from "@/lib/crawl/normalize"
 
 export type LeadFilters = {
   type?: "BUSINESS" | "INTENT"
@@ -47,35 +47,103 @@ export async function getSuppressedLeadIds(userId: string, rows: Array<LeadRow &
   return hidden
 }
 
-export async function getFilteredLeads(userId: string, filters: LeadFilters = {}): Promise<LeadWithContacts[]> {
+function escapeLike(term: string) {
+  return term.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_")
+}
+
+/** SQL domain of a leads.website expression, without scheme/www/path/port. */
+const leadDomainExpr = sql`split_part(split_part(regexp_replace(lower(coalesce(leads.website, '')), '^https?://(www\\.)?', ''), '/', 1), ':', 1)`
+const contactDomainExpr = sql`split_part(split_part(regexp_replace(lower(c2.normalized), '^https?://(www\\.)?', ''), '/', 1), ':', 1)`
+
+async function suppressionConditions(userId: string) {
+  const rows = await getSuppressionList(userId)
+  const conditions = []
+  for (const row of rows) {
+    if (row.kind === "EMAIL") {
+      const norm = normalizeEmail(row.value)
+      if (norm) {
+        conditions.push(
+          sql`not exists (select 1 from contacts c where c.lead_id = leads.id and c.kind = 'EMAIL' and lower(c.normalized) = ${norm})`
+        )
+      }
+    } else if (row.kind === "PHONE") {
+      const norm = normalizeSuppressionValue("PHONE", row.value)
+      if (norm) {
+        conditions.push(
+          sql`not exists (select 1 from contacts c where c.lead_id = leads.id and c.kind in ('PHONE', 'WHATSAPP') and c.normalized = ${norm})`
+        )
+      }
+    } else if (row.kind === "HANDLE") {
+      const norm = normalizeHandle(row.value)
+      if (norm) {
+        conditions.push(sql`(leads.author_handle is null or ltrim(lower(leads.author_handle), '@') <> ${norm})`)
+      }
+    } else if (row.kind === "DOMAIN") {
+      const norm = domainOf(row.value) ?? row.value.toLowerCase().replace(/^www\./, "")
+      if (norm) {
+        conditions.push(
+          sql`(${leadDomainExpr} <> ${norm} and ${leadDomainExpr} not like ${`%.${norm}`} and not exists (select 1 from contacts c2 where c2.lead_id = leads.id and c2.kind = 'WEBSITE' and (${contactDomainExpr} = ${norm} or ${contactDomainExpr} like ${`%.${norm}`})))`
+        )
+      }
+    }
+  }
+  return conditions
+}
+
+async function queryLeadsPage(
+  userId: string,
+  filters: LeadFilters,
+  limit: number,
+  offset: number
+): Promise<{ leads: LeadWithContacts[]; total: number }> {
   const conditions = [eq(leads.userId, userId)]
   if (filters.type) conditions.push(eq(leads.type, filters.type))
   if (filters.status) conditions.push(eq(leads.status, filters.status as LeadRow["status"]))
   if (filters.runId) conditions.push(eq(leads.runId, filters.runId))
-  if (filters.location) conditions.push(ilike(leads.locationText, `%${filters.location}%`))
-  if (filters.category) conditions.push(ilike(leads.category, `%${filters.category}%`))
-  if (filters.search) {
-    const p = `%${filters.search}%`
+  if (filters.location) conditions.push(ilike(leads.locationText, `%${escapeLike(filters.location)}%`))
+  if (filters.category) conditions.push(ilike(leads.category, `%${escapeLike(filters.category)}%`))
+  if (filters.search?.trim()) {
+    const p = `%${escapeLike(filters.search.trim())}%`
     conditions.push(
       or(
         ilike(leads.name, p),
         ilike(leads.category, p),
         ilike(leads.locationText, p),
         ilike(leads.description, p),
-        ilike(leads.whyFit, p)
+        ilike(leads.whyFit, p),
+        ilike(leads.website, p),
+        ilike(leads.authorHandle, p),
+        ilike(leads.postExcerpt, p),
+        sql`exists (select 1 from contacts c where c.lead_id = leads.id and (c.normalized ilike ${p} or c.value ilike ${p}))`
       )!
     )
   }
   if (filters.from) conditions.push(gte(leads.firstSeenAt, new Date(filters.from)))
   if (filters.to) conditions.push(lte(leads.firstSeenAt, new Date(filters.to)))
+  if (filters.hasEmail) {
+    conditions.push(sql`exists (select 1 from contacts c where c.lead_id = leads.id and c.kind = 'EMAIL')`)
+  }
+  if (filters.hasWhatsapp) {
+    conditions.push(sql`exists (select 1 from contacts c where c.lead_id = leads.id and c.kind = 'WHATSAPP')`)
+  }
+  if (filters.noWebsite) {
+    conditions.push(sql`(leads.website is null or leads.website = '')`)
+  }
+  conditions.push(...(await suppressionConditions(userId)))
 
+  const [countRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(leads)
+    .where(and(...conditions))
+  const total = countRow?.count ?? 0
   const rows = await db
     .select()
     .from(leads)
     .where(and(...conditions))
-    .orderBy(desc(leads.firstSeenAt))
-    .limit(500)
-  if (rows.length === 0) return []
+    .orderBy(desc(leads.firstSeenAt), desc(leads.id))
+    .limit(limit)
+    .offset(offset)
+  if (rows.length === 0) return { leads: [], total }
   const ids = rows.map((r) => r.id)
   const contactRows = await db.select().from(contacts).where(inArray(contacts.leadId, ids))
   const byLead = new Map<string, ContactRow[]>()
@@ -84,14 +152,50 @@ export async function getFilteredLeads(userId: string, filters: LeadFilters = {}
     arr.push(c)
     byLead.set(c.leadId, arr)
   }
-  let hydrated: LeadWithContacts[] = rows.map((r) => ({ ...r, contacts: byLead.get(r.id) ?? [] }))
-  const hidden = await getSuppressedLeadIds(userId, hydrated)
-  hydrated = hydrated.filter((l) => !hidden.has(l.id))
+  return { leads: rows.map((r) => ({ ...r, contacts: byLead.get(r.id) ?? [] })), total }
+}
 
-  if (filters.hasEmail) hydrated = hydrated.filter((l) => l.contacts.some((c) => c.kind === "EMAIL"))
-  if (filters.hasWhatsapp) hydrated = hydrated.filter((l) => l.contacts.some((c) => c.kind === "WHATSAPP"))
-  if (filters.noWebsite) hydrated = hydrated.filter((l) => !l.website)
-  return hydrated
+export type PaginatedLeads = {
+  leads: LeadWithContacts[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
+export async function getPaginatedLeads(
+  userId: string,
+  filters: LeadFilters = {},
+  page = 1,
+  pageSize = 25
+): Promise<PaginatedLeads> {
+  const safePageSize = Math.min(100, Math.max(1, Math.floor(pageSize) || 25))
+  const safePage = Math.max(1, Math.floor(page) || 1)
+  const { leads, total } = await queryLeadsPage(
+    userId,
+    filters,
+    safePageSize,
+    (safePage - 1) * safePageSize
+  )
+  return {
+    leads,
+    total,
+    page: safePage,
+    pageSize: safePageSize,
+    totalPages: Math.max(1, Math.ceil(total / safePageSize)),
+  }
+}
+
+/** All matching leads (digest/export), fetched in pages so nothing is silently cut at 500. */
+export async function getFilteredLeads(userId: string, filters: LeadFilters = {}): Promise<LeadWithContacts[]> {
+  const out: LeadWithContacts[] = []
+  const batch = 500
+  for (let offset = 0; offset < 10000; offset += batch) {
+    const { leads, total } = await queryLeadsPage(userId, filters, batch, offset)
+    out.push(...leads)
+    if (out.length >= total || leads.length === 0) break
+  }
+  return out
 }
 
 export async function getLeadDetail(userId: string, leadId: string) {

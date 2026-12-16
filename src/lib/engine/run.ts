@@ -13,6 +13,7 @@ import { acquireLease, releaseLease, renewLease } from "@/lib/engine/lease"
 import { isKillSwitchPaused } from "@/lib/engine/budget"
 import { friendlyError } from "@/lib/errors"
 import { runAgentStep } from "@/lib/agent/loop"
+import { sendRunReportEmail } from "@/lib/digest/runReport"
 import { ensureUserDefaults } from "@/db/seed"
 import { RUN_POLICY } from "@/lib/engine/run-policy"
 
@@ -232,6 +233,26 @@ export async function advanceRun(
             .where(eq(runs.id, runId))
           done = true
           finalStatus = step.status ?? "DONE"
+          // Manual runs email the owner a report on completion; watch/tick
+          // runs are covered by the 07:00 digest instead. A failed report
+          // email is logged as a warning and never fails the finished run.
+          if (finalStatus === "DONE" && initial.trigger === "MANUAL") {
+            const report = await sendRunReportEmail(runId, initial.userId).catch((err) => ({
+              status: "FAILED" as const,
+              leadCount: 0,
+              error: (err as Error).message,
+            }))
+            await emit(runId, {
+              phase: "SYSTEM",
+              kind: report.status === "SENT" ? "TOOL_OK" : "TOOL_FAIL",
+              level: report.status === "SENT" ? "SUCCESS" : "WARN",
+              message:
+                report.status === "SENT"
+                  ? `Report emailed to you · ${report.leadCount} lead${report.leadCount === 1 ? "" : "s"}`
+                  : `Report email not sent · ${report.error ?? report.status} · use “Email report” in Runs to retry`,
+              meta: { tool: "email_report", status: report.status, leadCount: report.leadCount, error: report.error ?? null },
+            }).catch(() => {})
+          }
           break
         }
         await db.update(runs).set({ cursor, status: "RUNNING" }).where(eq(runs.id, runId))

@@ -166,7 +166,7 @@ function ScorePill({ label }: { label: string }) {
   )
 }
 
-export function DigestEmail({ data }: { data: DigestEmailData }) {
+export function DigestEmail({ data, fullWidth = false }: { data: DigestEmailData; fullWidth?: boolean }) {
   const count = data.leadCount
   const shown = data.buyers.length + data.businesses.length
   const preview =
@@ -191,7 +191,7 @@ export function DigestEmail({ data }: { data: DigestEmailData }) {
           WebkitFontSmoothing: "antialiased",
         }}
       >
-        <Container style={{ maxWidth: 640, margin: "0 auto", padding: 0 }}>
+        <Container style={{ maxWidth: fullWidth ? "none" : 640, width: fullWidth ? "100%" : undefined, margin: fullWidth ? 0 : "0 auto", padding: 0 }}>
           {/* Report cover */}
           <Section
             style={{

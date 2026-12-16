@@ -8,6 +8,7 @@ import {
   CopyIcon,
   DownloadIcon,
   Loader2Icon,
+  MailIcon,
   PauseIcon,
   PlayIcon,
   RotateCcwIcon,
@@ -48,6 +49,7 @@ export function RunReplayClient({
   const [replayKey, setReplayKey] = useState(0)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [emailing, setEmailing] = useState(false)
   const setUIAnimationSpeed = useUIStore((s) => s.setAnimationSpeed)
   const { liveEvent, catchUpAvailable, catchUp, reduced, playing, setPlaying } = useEventAnimator({
     events,
@@ -66,6 +68,26 @@ export function RunReplayClient({
       toast.success("Run details copied.")
     } catch {
       toast.error("Clipboard is unavailable in this browser.")
+    }
+  }
+
+  async function emailReport() {
+    setEmailing(true)
+    try {
+      const res = await fetch(`/api/runs/${run.id}/email-report`, { method: "POST" })
+      const json = await res.json().catch(() => ({}))
+      const result = json.result as { status?: string; leadCount?: number; error?: string } | undefined
+      if (result?.status === "SENT") {
+        toast.success(`Report emailed · ${result.leadCount} lead${result.leadCount === 1 ? "" : "s"}.`)
+      } else if (result?.status === "SKIPPED") {
+        toast.info(result.error ? `Report not sent: ${result.error}` : "Report skipped.")
+      } else {
+        toast.error(result?.error ?? json.error ?? "Could not email the report. Check Resend settings.")
+      }
+    } catch {
+      toast.error("Network error while emailing the report.")
+    } finally {
+      setEmailing(false)
     }
   }
 
@@ -131,6 +153,17 @@ export function RunReplayClient({
           </Button>
           <Button variant="outline" size="sm" className="border-hairline" onClick={copyDetails}>
             <CopyIcon strokeWidth={1.25} className="size-3.5" /> Copy details
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-hairline"
+            onClick={() => void emailReport()}
+            disabled={active || emailing}
+            title={active ? "Finish the run first" : "Email this run's report to you"}
+          >
+            {emailing ? <Loader2Icon strokeWidth={1.25} className="animate-spin" /> : <MailIcon strokeWidth={1.25} />}
+            Email report
           </Button>
           <Button variant="outline" size="sm" className="border-hairline" asChild>
             <a href={`/api/runs/${run.id}/log`}>

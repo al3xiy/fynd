@@ -88,8 +88,12 @@ export function digestSubject(data: DigestEmailData, now = new Date()) {
   return `${BRAND.name} · ${count} new lead${count === 1 ? "" : "s"} · ${formatShortDate(now)}`
 }
 
-export async function renderDigest(data: DigestEmailData, now = new Date()) {
-  const html = await render(<DigestEmail data={data} />)
+export async function renderDigest(
+  data: DigestEmailData,
+  now = new Date(),
+  opts: { fullWidth?: boolean } = {}
+) {
+  const html = await render(<DigestEmail data={data} fullWidth={opts.fullWidth} />)
   const text = digestPlainText(data)
   return { html, text, subject: digestSubject(data, now) }
 }
@@ -97,6 +101,6 @@ export async function renderDigest(data: DigestEmailData, now = new Date()) {
 export async function buildDigestPreview(userId: string, now = new Date()) {
   const result = await buildDigestData(userId, now)
   if (!result) return null
-  const rendered = await renderDigest(result.data, now)
+  const rendered = await renderDigest(result.data, now, { fullWidth: true })
   return { ...rendered, data: result.data, skipIfEmpty: result.digestSkipIfEmpty }
 }

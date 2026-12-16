@@ -89,6 +89,22 @@ export function normalizeHandle(input: string) {
   return input.trim().replace(/^@/, "").toLowerCase()
 }
 
+/** "Nakuru, Kenya" and "Nakuru" are the same place; bare "Kenya" means unknown town. */
+export function locationSlug(location?: string | null): string {
+  const cleaned = (location ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/,?\s*kenya\s*$/, "")
+    .trim()
+  return slugify(cleaned)
+}
+
+export function locationsEquivalent(a?: string | null, b?: string | null): boolean {
+  const x = locationSlug(a)
+  const y = locationSlug(b)
+  return !x || !y || x === y
+}
+
 export function dedupeKeyForBusiness(input: {
   name: string
   location?: string
@@ -96,7 +112,7 @@ export function dedupeKeyForBusiness(input: {
 }) {
   const domain = domainOf(input.website)
   if (domain) return `business:${domain}`
-  return `business:${slugify(input.name)}:${slugify(input.location ?? "")}`
+  return `business:${slugify(input.name)}:${locationSlug(input.location)}`
 }
 
 export function dedupeKeyForIntent(input: { postUrl?: string | null; excerpt?: string | null; handle?: string | null; platform?: string | null }) {
@@ -104,6 +120,23 @@ export function dedupeKeyForIntent(input: { postUrl?: string | null; excerpt?: s
     const normalized = normalizeUrl(input.postUrl)
     try {
       const u = new URL(normalized)
+      u.hostname = u.hostname.replace(/^(mobile\.)?twitter\.com$/, "x.com")
+      let path = u.pathname.replace(/\/+$/, "")
+      // X: /<user>/status/<id>/photo/1 and friends are the same post as /status/<id>
+      path = path.replace(/(\/status\/\d+)\/(photo|analytics|likes|retweets).*$/i, "$1")
+      const host = u.hostname
+      if (host === "reddit.com") {
+        const m = path.match(/\/comments\/[a-z0-9]+/i)
+        if (m?.index !== undefined) path = path.slice(0, m.index + m[0].length)
+      }
+      if (host === "facebook.com" || host.endsWith(".facebook.com")) {
+        const id =
+          u.searchParams.get("story_fbid") ||
+          u.searchParams.get("id") ||
+          path.match(/\/(?:posts|permalink)\/(\d+)/)?.[1]
+        if (id) return `intent:facebook:${id}`
+      }
+      u.pathname = path
       u.search = ""
       u.hash = ""
       return `intent:${u.toString().replace(/\/$/, "")}`

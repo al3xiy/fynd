@@ -1,12 +1,96 @@
-import { and, eq, ilike, or, sql } from "drizzle-orm"
+import { and, eq, ilike, inArray, or, sql } from "drizzle-orm"
 import { createId } from "@paralleldrive/cuid2"
 import { db } from "@/db"
 import { contacts, leads, runs, suppressions } from "@/db/schema"
 import { incrementStats } from "@/lib/engine/events"
 import { saveLeadSchema } from "@/lib/agent/schemas"
-import { dedupeKeyForBusiness, dedupeKeyForIntent } from "@/lib/crawl/normalize"
+import {
+  dedupeKeyForBusiness,
+  dedupeKeyForIntent,
+  domainOf,
+  locationsEquivalent,
+  slugify,
+} from "@/lib/crawl/normalize"
 import { checkSuppression, normalizeSuppressionValue } from "@/lib/policy/suppression"
 import type { ToolContext } from "@/lib/agent/tools/types"
+
+type DuplicateMatch = { id: string; name: string; matchedBy: string }
+
+/**
+ * Cross-run duplicate gate beyond the exact dedupeKey: the same business or
+ * post found again in a later run often arrives with a different key (domain
+ * vs name+town, "Nakuru" vs "Kenya", twitter.com vs x.com, tracking params).
+ * Match on website domain, a shared sourced email/phone contact, same name
+ * with an equivalent (or unknown) location, or the canonical post URL.
+ */
+async function findExistingDuplicate(
+  userId: string,
+  input: ReturnType<typeof saveLeadSchema.parse>,
+  dedupeKey: string,
+  contactValues: string[]
+): Promise<DuplicateMatch | null> {
+  if (contactValues.length > 0) {
+    const byContact = await db
+      .select({ id: leads.id, name: leads.name })
+      .from(contacts)
+      .innerJoin(leads, eq(contacts.leadId, leads.id))
+      .where(
+        and(
+          eq(leads.userId, userId),
+          inArray(contacts.normalized, contactValues),
+          inArray(contacts.kind, ["EMAIL", "PHONE", "WHATSAPP"])
+        )
+      )
+      .limit(1)
+    if (byContact[0]) return { ...byContact[0], matchedBy: "shared-contact" }
+  }
+
+  if (input.type === "BUSINESS") {
+    const domain = domainOf(input.website)
+    if (domain) {
+      const domainExpr = sql`split_part(split_part(regexp_replace(lower(coalesce(${leads.website}, '')), '^https?://(www\\.)?', ''), '/', 1), ':', 1)`
+      const byDomain = await db
+        .select({ id: leads.id, name: leads.name })
+        .from(leads)
+        .where(and(eq(leads.userId, userId), eq(leads.type, "BUSINESS"), sql`${domainExpr} = ${domain}`))
+        .limit(1)
+      if (byDomain[0]) return { ...byDomain[0], matchedBy: "website-domain" }
+    }
+    const nameSlug = slugify(input.name)
+    const firstToken = nameSlug.split("-")[0]
+    if (firstToken.length >= 3) {
+      const rows = await db
+        .select({ id: leads.id, name: leads.name, locationText: leads.locationText })
+        .from(leads)
+        .where(
+          and(
+            eq(leads.userId, userId),
+            eq(leads.type, "BUSINESS"),
+            ilike(leads.name, `%${firstToken}%`)
+          )
+        )
+        .limit(200)
+      const byName = rows.find(
+        (r) => slugify(r.name) === nameSlug && locationsEquivalent(r.locationText, input.locationText)
+      )
+      if (byName) return { id: byName.id, name: byName.name, matchedBy: "name-location" }
+    }
+    return null
+  }
+
+  if (input.postUrl) {
+    const rows = await db
+      .select({ id: leads.id, name: leads.name, postUrl: leads.postUrl })
+      .from(leads)
+      .where(and(eq(leads.userId, userId), eq(leads.type, "INTENT")))
+      .limit(2000)
+    const byPost = rows.find(
+      (r) => r.postUrl && dedupeKeyForIntent({ postUrl: r.postUrl }) === dedupeKey
+    )
+    if (byPost) return { id: byPost.id, name: byPost.name, matchedBy: "canonical-post-url" }
+  }
+  return null
+}
 
 export async function toolSaveLead(ctx: ToolContext, rawInput: unknown) {
   const input = saveLeadSchema.parse(rawInput)
@@ -28,24 +112,34 @@ export async function toolSaveLead(ctx: ToolContext, rawInput: unknown) {
     meta: { tool: "save_lead", name: input.name, type: input.type, dedupeKey },
   })
 
+  const contactsInput = input.contacts.filter((c) => Boolean(c.sourceUrl && c.normalized && c.value))
+
   const existing = await db
     .select({ id: leads.id, name: leads.name })
     .from(leads)
     .where(and(eq(leads.userId, ctx.userId), eq(leads.dedupeKey, dedupeKey)))
     .limit(1)
-  if (existing[0]) {
+  const crossRunDuplicate = existing[0]
+    ? { id: existing[0].id, name: existing[0].name, matchedBy: "dedupe-key" }
+    : await findExistingDuplicate(
+        ctx.userId,
+        input,
+        dedupeKey,
+        contactsInput
+          .filter((c) => ["EMAIL", "PHONE", "WHATSAPP"].includes(c.kind))
+          .map((c) => c.normalized)
+      )
+  if (crossRunDuplicate) {
     await incrementStats(ctx.runId, { duplicates: 1, skipped: 1 })
     await ctx.emit({
       phase: "COMPILE",
       kind: "DUPLICATE",
       level: "WARN",
-      message: `Duplicate · ${input.name} · already in leads`,
-      meta: { tool: "save_lead", existingId: existing[0].id, dedupeKey },
+      message: `Duplicate · ${input.name} · already in leads from an earlier run`,
+      meta: { tool: "save_lead", existingId: crossRunDuplicate.id, matchedBy: crossRunDuplicate.matchedBy, dedupeKey },
     })
-    return { ok: false, duplicate: true, leadId: existing[0].id, dedupeKey }
+    return { ok: false, duplicate: true, leadId: crossRunDuplicate.id, dedupeKey }
   }
-
-  const contactsInput = input.contacts.filter((c) => Boolean(c.sourceUrl && c.normalized && c.value))
   const suppression = await checkSuppression(ctx.userId, {
     emails: contactsInput.filter((c) => c.kind === "EMAIL").map((c) => c.value),
     phones: contactsInput.filter((c) => c.kind === "PHONE" || c.kind === "WHATSAPP").map((c) => c.value),

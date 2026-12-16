@@ -9,6 +9,7 @@ import {
   DownloadIcon,
   EyeIcon,
   Loader2Icon,
+  MailIcon,
   MoreHorizontalIcon,
   PlusIcon,
   Trash2Icon,
@@ -80,6 +81,7 @@ export function RunsClient({
   const router = useRouter()
   const [deleteTarget, setDeleteTarget] = useState<RunListItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [emailingRunId, setEmailingRunId] = useState<string | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRunId)
 
   function closeReplay() {
@@ -96,6 +98,26 @@ export function RunsClient({
       toast.success("Run details copied.")
     } catch {
       toast.error("Clipboard is unavailable in this browser.")
+    }
+  }
+
+  async function emailReport(run: RunListItem) {
+    setEmailingRunId(run.id)
+    try {
+      const res = await fetch(`/api/runs/${run.id}/email-report`, { method: "POST" })
+      const json = await res.json().catch(() => ({}))
+      const result = json.result as { status?: string; leadCount?: number; error?: string } | undefined
+      if (result?.status === "SENT") {
+        toast.success(`Report emailed · ${result.leadCount} lead${result.leadCount === 1 ? "" : "s"}.`)
+      } else if (result?.status === "SKIPPED") {
+        toast.info(result.error ? `Report not sent: ${result.error}` : "Report skipped.")
+      } else {
+        toast.error(result?.error ?? json.error ?? "Could not email the report. Check Resend settings.")
+      }
+    } catch {
+      toast.error("Network error while emailing the report.")
+    } finally {
+      setEmailingRunId(null)
     }
   }
 
@@ -202,6 +224,17 @@ export function RunsClient({
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => void copyRun(run)}>
                           <CopyIcon strokeWidth={1.25} /> Copy details
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={active || emailingRunId === run.id}
+                          onSelect={() => void emailReport(run)}
+                        >
+                          {emailingRunId === run.id ? (
+                            <Loader2Icon strokeWidth={1.25} className="animate-spin" />
+                          ) : (
+                            <MailIcon strokeWidth={1.25} />
+                          )}
+                          {active ? "Email report (finish run first)" : "Email report"}
                         </DropdownMenuItem>
                         <DropdownMenuItem asChild>
                           <a href={`/api/runs/${run.id}/log`}>

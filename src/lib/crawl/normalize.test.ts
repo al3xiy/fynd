@@ -46,4 +46,28 @@ describe("normalize", () => {
       "intent:https://x.com/a/status/1"
     )
   })
+
+  it("collapses location variants for business dedupe", () => {
+    expect(dedupeKeyForBusiness({ name: "Mama Pima", location: "Nakuru, Kenya" })).toBe(
+      "business:mama-pima:nakuru"
+    )
+    expect(dedupeKeyForBusiness({ name: "Mama Pima", location: "Nakuru" })).toBe(
+      "business:mama-pima:nakuru"
+    )
+    expect(dedupeKeyForBusiness({ name: "Mama Pima", location: "Kenya" })).toBe("business:mama-pima:")
+  })
+
+  it("collapses post URL variants for intent dedupe", () => {
+    const canonical = dedupeKeyForIntent({ postUrl: "https://x.com/a/status/123" })
+    expect(dedupeKeyForIntent({ postUrl: "https://twitter.com/a/status/123/photo/1?s=20" })).toBe(canonical)
+    expect(dedupeKeyForIntent({ postUrl: "https://www.reddit.com/r/webdev/comments/abc123/need_a_site/" })).toBe(
+      dedupeKeyForIntent({ postUrl: "https://reddit.com/r/webdev/comments/abc123/other_title?utm_source=x" })
+    )
+    expect(dedupeKeyForIntent({ postUrl: "https://www.facebook.com/groups/123/posts/456/?rf=1" })).toBe(
+      "intent:facebook:456"
+    )
+    expect(dedupeKeyForIntent({ postUrl: "https://web.facebook.com/story.php?story_fbid=789&id=111" })).toBe(
+      "intent:facebook:789"
+    )
+  })
 })

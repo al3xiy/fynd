@@ -29,6 +29,7 @@ import {
   domainOf,
   emailLabel,
   isValidEmail,
+  locationSlug,
   normalizeEmail,
   normalizePhone,
   normalizeUrl,
@@ -56,11 +57,16 @@ async function loadExistingLeadIndex(userId: string): Promise<ExistingLeadIndex>
     website: string | null
     name: string
     locationText: string | null
+    postUrl?: string | null
   }) => {
     if (row.dedupeKey) index.keys.add(row.dedupeKey)
     const domain = domainOf(row.website)
     if (domain) index.domains.add(domain)
-    index.names.add(`${slugify(row.name)}|${slugify(row.locationText || "")}`)
+    index.names.add(`${slugify(row.name)}|${locationSlug(row.locationText || "")}`)
+    if ("postUrl" in row && row.postUrl) {
+      index.keys.add(dedupeKeyForIntent({ postUrl: row.postUrl }))
+      index.postUrls.add(dedupeKeyForIntent({ postUrl: row.postUrl }))
+    }
   }
   try {
     const rows = await db
@@ -151,7 +157,7 @@ function isKnownBusiness(
   }
   const domain = domainOf(input.website)
   if (domain && index.domains.has(domain)) return true
-  return index.names.has(`${slugify(input.name)}|${slugify(input.locationText || "")}`)
+  return index.names.has(`${slugify(input.name)}|${locationSlug(input.locationText || "")}`)
 }
 
 async function countRunLeads(runId: string, userId: string) {
@@ -1064,7 +1070,11 @@ async function intentSearchStage(input: AgentStepInput, cursor: RunCursor, ctx: 
       if (!snippet.trim()) continue
       if (!looksLikePublicPost(platform, url, r.title || "")) continue
       const knownKey = dedupeKeyForIntent({ postUrl: url, excerpt: snippet, handle: extractHandle(`${r.title} ${snippet}`), platform })
-      if (existingIndex.keys.has(knownKey) || existingIndex.postUrls.has(url)) {
+      if (
+        existingIndex.keys.has(knownKey) ||
+        existingIndex.postUrls.has(url) ||
+        existingIndex.postUrls.has(dedupeKeyForIntent({ postUrl: url }))
+      ) {
         knownSkipped++
         continue
       }
